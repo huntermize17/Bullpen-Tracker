@@ -164,6 +164,7 @@ pre{white-space:pre-wrap;background:var(--zone);padding:12px;border-radius:10px;
       <button class="btn main" id="undo">Undo</button>
       <button class="btn" id="track"></button>
       <button class="btn" id="bat"></button>
+      <button class="btn" id="pvB"></button>
       <button class="btn" id="scr">Script</button>
       <button class="btn" id="edit">Edit pitches</button>
     </div>
@@ -236,8 +237,9 @@ const inZ=i=>{const r=Math.floor(i/5),c=i%5;return r>0&&r<4&&c>0&&c<4};
 const zn=i=>(Math.floor(i/5)-1)*3+(i%5);
 const pname=id=>{const r=(S.roster||[]).find(x=>x.id===id);return r?r.name:''};
 const ZONE=[6,7,8,11,12,13,16,17,18];
-const ZORD=()=>S.bat==='L'?[8,7,6,13,12,11,18,17,16]:ZONE;
-const mx=x=>S.bat==='L'?+(1-x).toFixed(3):x;
+const flipX=()=>(S.bat==='L')!==(S.pv==='P');
+const ZORD=()=>flipX()?[8,7,6,13,12,11,18,17,16]:ZONE;
+const mx=x=>flipX()?+(1-x).toFixed(3):x;
 const SIDE=['up','down','in','out'],SW={up:'up',down:'down',in:'inside',out:'outside'};
 const ringOf=i=>i===-1||(i<=-11&&i>=-14)?1:i===-2||(i<=-21&&i>=-24)?2:0;
 const sideOf=i=>i<=-11?SIDE[(-i)%10-1]:null;
@@ -255,7 +257,7 @@ function geo(outer,yel,zone){const O=outer.getBoundingClientRect(),rr=el=>{const
   const ring=(A,B)=>({top:[[A.l,A.t],[A.r,A.t],[B.r,B.t],[B.l,B.t]],bot:[[A.l,A.b],[A.r,A.b],[B.r,B.b],[B.l,B.b]],left:[[A.l,A.t],[B.l,B.t],[B.l,B.b],[A.l,A.b]],right:[[A.r,A.t],[B.r,B.t],[B.r,B.b],[A.r,A.b]]});
   return{O,W:O.width,H:O.height,rings:{2:ring(o,y),1:ring(y,z)}}}
 const inPoly=(x,y,P)=>{let c=false;for(let i=0,j=P.length-1;i<P.length;j=i++){const[xi,yi]=P[i],[xj,yj]=P[j];if((yi>y)!==(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi)c=!c}return c};
-const semOf=ph=>ph==='top'?'up':ph==='bot'?'down':(ph==='left')===(S.bat!=='L')?'in':'out';
+const semOf=ph=>ph==='top'?'up':ph==='bot'?'down':(ph==='left')===!flipX()?'in':'out';
 function hitRing(g,cx,cy){const x=cx-g.O.left,y=cy-g.O.top;for(const r of [1,2])for(const ph of PH)if(inPoly(x,y,g.rings[r][ph]))return code(r,semOf(ph));return null}
 function drawSeg(svg,g,on){svg.setAttribute('viewBox',`0 0 ${g.W} ${g.H}`);let h='';
   for(const r of [2,1])for(const ph of PH){const c=code(r,semOf(ph)),P=g.rings[r][ph];h+=`<polygon class="${on(c)?'on':''}" points="${P.map(q=>q.join(',')).join(' ')}"/>`}
@@ -324,7 +326,8 @@ function render(){
   $('step').innerHTML=rn&&rn.i<rn.items.length?`${nm} to ${boxTxt(pend)} · tap where it landed`:!S.track?`Tap where the ${nm} landed`:pend==null?`1 · Tap the target for the ${nm} (box, yellow or red)`:`2 · Tap where the ${nm} landed`;
   const show=S.pitches.filter(p=>view==='ALL'||p.t===view);
   const dotsFor=ps=>ps.length>9?`<b class="cnt">${ps.length}</b>`:ps.map(p=>SH(p.t)).join('');
-  $('capv').textContent="Catcher's view · "+(S.bat==='L'?'LHH':'RHH');
+  $('capv').textContent=(S.pv==='P'?"Pitcher's view":"Catcher's view")+' · '+(S.bat==='L'?'LHH':'RHH');
+  $('pvB').textContent='View: '+(S.pv==='P'?'Pitcher':'Catcher');
   $('grid').innerHTML=ZORD().map(i=>{const ps=show.filter(p=>p.loc===i);
     return`<button class="cell ${pend!=null&&isT(pend,i)?'tgt':''} ${last===i?'hit':''}" data-i="${i}" aria-label="Box ${zn(i)}, ${ps.length} pitches"><span class="zn">${zn(i)}</span><span class="dots">${dotsFor(ps)}</span></button>`}).join('');
   const lp=S.pitches[S.pitches.length-1];
@@ -365,6 +368,7 @@ $('tz').addEventListener('click',e=>{
   log(ring,pos);
 });
 $('undo').addEventListener('click',()=>{if(S.run){if(S.run.i>0&&S.pitches.length){S.pitches.pop();S.run.i--;save()}last=null;render();return}if(pend!=null)pend=null;else if(S.pitches.length){S.pitches.pop();save()}last=null;render()});
+$('pvB').addEventListener('click',()=>{S.pv=S.pv==='P'?'C':'P';save();render();if($('ssheet').classList.contains('open'))rScript()});
 $('bat').addEventListener('click',()=>{S.bat=S.bat==='L'?'R':'L';save();render();if($('ssheet').classList.contains('open'))rScript()});
 new ResizeObserver(drawTz).observe($('tz'));
 $('track').addEventListener('click',()=>{S.track=!S.track;pend=null;save();render()});
@@ -401,7 +405,7 @@ $('newS').addEventListener('click',()=>{
   if(!armed&&S.pitches.length&&!S.sample){armed=1;render();clearTimeout(tm);tm=setTimeout(()=>{armed=0;render()},3000);return}
   armed=0;if(S.sample)clearSample();const hist=S.hist||[];if(S.pitches.length)hist.push(newSess());
   if(S.run&&S.run.items.length){keepScript(S.run.name,S.run.items);draft=S.run.items.map(y=>({...y}));$('sName').value=S.run.name||''}
-  S={upd:S.upd,pitcher:pname(S.pid),pid:S.pid,roster:S.roster,types:S.types,pitches:[],track:S.track,sample:false,run:null,bat:S.bat,hist};pend=null;last=null;view='ALL';save();render();
+  S={upd:S.upd,pitcher:pname(S.pid),pid:S.pid,roster:S.roster,types:S.types,pitches:[],track:S.track,sample:false,run:null,bat:S.bat,pv:S.pv,hist};pend=null;last=null;view='ALL';save();render();
 });
 $('edit').addEventListener('click',()=>{
   $('opts').innerHTML=Object.keys(T).map(k=>`<label class="opt"><input type="checkbox" value="${k}" ${S.types.includes(k)?'checked':''}>${SH(k)}${T[k].n} (${k}) <small style="color:var(--mute)">${SHN[SHP[k]]}</small></label>`).join('');
@@ -607,7 +611,7 @@ function queuePush(){if(!cloud.user)return;clearTimeout(cloud.t);cloud.t=setTime
 async function push(){
   if(!cloud.user||S.sample)return;const F=cloud.F;cloud.status='busy';cloudUI();
   try{
-    const jobs=[F.setDoc(stRef(),clean({roster:S.roster,types:S.types,bat:S.bat||'R',track:S.track,pid:S.pid||'',cur:S.pitches,run:S.run||null,scripts:saved,upd:S.upd||Date.now()}))];
+    const jobs=[F.setDoc(stRef(),clean({roster:S.roster,types:S.types,bat:S.bat||'R',pv:S.pv||'C',track:S.track,pid:S.pid||'',cur:S.pitches,run:S.run||null,scripts:saved,upd:S.upd||Date.now()}))];
     [...cloud.dirty].forEach(id=>{const h=S.hist.find(x=>x.id===id);cloud.dirty.delete(id);if(h)jobs.push(F.setDoc(F.doc(sessCol(),id),clean(h)))});
     if(!navigator.onLine){cloud.status='offline';cloudUI()}
     await Promise.all(jobs);cloud.status='ok';cloud.err='';
@@ -617,7 +621,7 @@ async function push(){
 function adoptState(r){
   const rc=r.cur||[],mine=S.pitches.filter(p=>!rc.some(q=>q.ts===p.ts));
   if(mine.length&&!S.sample)S.hist.push(newSess());
-  S.roster=r.roster||[];S.types=r.types&&r.types.length?r.types:S.types;S.bat=r.bat||'R';S.track=r.track!==false;S.pid=r.pid||'';S.pitches=rc;S.run=r.run||null;S.upd=r.upd||0;
+  S.roster=r.roster||[];S.types=r.types&&r.types.length?r.types:S.types;S.bat=r.bat||'R';S.pv=r.pv||S.pv||'C';S.track=r.track!==false;S.pid=r.pid||'';S.pitches=rc;S.run=r.run||null;S.upd=r.upd||0;
   if(Array.isArray(r.scripts)){saved=r.scripts;try{localStorage.setItem(SKEY,JSON.stringify(saved))}catch(e){}}
   S.pitcher=pname(S.pid);pend=null;last=null;
 }
