@@ -25,6 +25,16 @@ button{cursor:pointer}
 .top input{flex:1 1 180px;max-width:320px;height:44px;border-radius:10px;border:0;padding:0 12px;font-size:16px;background:rgba(255,255,255,.18);color:#fff}
 .top input::placeholder{color:rgba(255,255,255,.75)}
 .top .btn{background:#fff;color:var(--clay);border:0}
+.top select{flex:1 1 180px;max-width:320px;height:44px;border-radius:10px;border:0;padding:0 12px;font:600 17px Barlow,sans-serif;background:rgba(255,255,255,.2);color:#fff;-webkit-appearance:none;appearance:none;background-image:linear-gradient(45deg,transparent 50%,#fff 50%),linear-gradient(135deg,#fff 50%,transparent 50%);background-position:calc(100% - 18px) 19px,calc(100% - 12px) 19px;background-size:6px 6px;background-repeat:no-repeat}
+.top select option{color:#1b1c1e}
+.top .btn.ghost{background:transparent;color:#fff;border:1.5px solid rgba(255,255,255,.7)}
+.cdot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:7px;background:#bbb;box-shadow:0 0 0 2px rgba(255,255,255,.6)}
+.cdot.ok{background:#3ccf6e}.cdot.busy{background:#ffd23f}.cdot.bad{background:#ff5a4e}
+.pl{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}
+.pl input{flex:1 1 100%;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 10px;font-size:16px}
+.pl small{color:var(--mute);font-size:13px;white-space:nowrap;flex:1}
+.pl .btn{min-height:40px;padding:0 12px}
+.addrow{display:flex;gap:8px;margin-top:12px}.addrow input{flex:1}
 .note{margin:0;padding:8px max(4vw,14px);font-size:14px;color:var(--mute);border-bottom:1px solid var(--line)}
 main{display:grid;gap:18px;padding:16px max(4vw,14px) 40px;max-width:1240px;margin:0 auto}
 @media(min-width:880px){main{grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);align-items:start}}
@@ -135,7 +145,9 @@ pre{white-space:pre-wrap;background:var(--zone);padding:12px;border-radius:10px;
 <body>
 <header class="top">
   <h1>Bullpen Tracker</h1>
-  <input id="pitcher" placeholder="Pitcher name" aria-label="Pitcher name" autocomplete="off">
+  <select id="pitcher" aria-label="Pitcher"></select>
+  <button class="btn ghost" id="rosterB">Roster</button>
+  <button class="btn ghost" id="cloudB" hidden></button>
   <button class="btn" id="newS">New session</button>
 </header>
 <p class="note" id="note"></p>
@@ -182,6 +194,19 @@ pre{white-space:pre-wrap;background:var(--zone);padding:12px;border-radius:10px;
   <h2>Saved scripts</h2>
   <div id="sSaved"></div>
 </div></div>
+<div class="sheet" id="acsheet"><div class="card" role="dialog" aria-label="Cloud sync">
+  <h2 style="margin-top:0">Cloud sync</h2>
+  <p id="acInfo" style="margin:0 0 6px"></p>
+  <p class="msg" id="acErr" aria-live="polite"></p>
+  <div class="row"><button class="btn main" id="acIn">Sign in with Google</button><button class="btn" id="acNow">Sync now</button><button class="btn" id="acOut">Sign out</button><button class="btn" id="acClose">Close</button></div>
+</div></div>
+<div class="sheet" id="plsheet"><div class="card" role="dialog" aria-label="Roster">
+  <h2 style="margin-top:0">Roster</h2>
+  <p class="fine" style="margin-top:0">Every session saves to the pitcher picked at the top. Switching pitchers saves the current session and starts a fresh one for the next guy.</p>
+  <div id="plist"></div>
+  <div class="addrow"><input class="field" id="plNew" placeholder="Add a pitcher (name or #)" aria-label="New pitcher name" autocomplete="off" style="margin:0"><button class="btn main" id="plAdd">Add</button></div>
+  <div class="row"><button class="btn" id="plClose">Done</button></div>
+</div></div>
 <div class="sheet" id="rsheet"><div class="card" role="dialog" aria-label="Print report">
   <h2 style="margin-top:0">Print a report</h2>
   <p class="fine" style="margin-top:0">Pick a pitcher and the days to include. You get a PDF: open it, then Share → Print.</p>
@@ -209,6 +234,7 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 const inZ=i=>{const r=Math.floor(i/5),c=i%5;return r>0&&r<4&&c>0&&c<4};
 const zn=i=>(Math.floor(i/5)-1)*3+(i%5);
+const pname=id=>{const r=(S.roster||[]).find(x=>x.id===id);return r?r.name:''};
 const ZONE=[6,7,8,11,12,13,16,17,18];
 const ZORD=()=>S.bat==='L'?[8,7,6,13,12,11,18,17,16]:ZONE;
 const mx=x=>S.bat==='L'?+(1-x).toFixed(3):x;
@@ -240,8 +266,8 @@ const drawTz=()=>{if(!$('tz').offsetWidth)return;drawSeg($('tzs'),tzGeo(),c=>pen
 function sample(){
   const d0=new Date();d0.setHours(15,30,0,0);
   const mk=(seed,n,back)=>{const out=sampleSet(seed,n);const st=d0.getTime()-back*864e5;out.forEach((q,k)=>q.ts=st+k*45e3);return out};
-  return{pitcher:'Sample pitcher',types:['FB','SL','CH','CB'],pitches:mk(11,30,0),track:true,sample:true,bat:'R',
-    hist:[{pitcher:'Sample pitcher',pitches:mk(5,26,3)},{pitcher:'Sample pitcher',pitches:mk(23,34,1)},{pitcher:'Sample lefty',pitches:mk(41,22,1)}]};
+  return{pitcher:'Sample pitcher',pid:'s1',roster:[{id:'s1',name:'Sample pitcher',sample:true},{id:'s2',name:'Sample lefty',sample:true}],types:['FB','SL','CH','CB'],pitches:mk(11,30,0),track:true,sample:true,bat:'R',
+    hist:[{pitcher:'Sample pitcher',pid:'s1',pitches:mk(5,26,3)},{pitcher:'Sample pitcher',pid:'s1',pitches:mk(23,34,1)},{pitcher:'Sample lefty',pid:'s2',pitches:mk(41,22,1)}]};
 }
 function sampleSet(seed,N){
   let s=seed;const r=()=>(s=(s*9301+49297)%233280)/233280;
@@ -256,8 +282,20 @@ function sampleSet(seed,N){
   }
   return p;
 }
-function load(){try{const v=JSON.parse(localStorage.getItem(KEY));if(v&&Array.isArray(v.pitches)&&Array.isArray(v.types)){if(!Array.isArray(v.hist))v.hist=[];const now=Date.now();v.pitches.forEach(q=>{if(!q.ts)q.ts=now});return v}}catch(e){}return sample()}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+/* ===== CLOUD SYNC (Google sign-in) =====
+   Paste your Firebase web config below to turn on sign-in, e.g. the same one your Spray Chart app uses:
+   const FIREBASE_CONFIG = { apiKey: "...", authDomain: "...", projectId: "...", storageBucket: "...", messagingSenderId: "...", appId: "..." };
+   Leave it as null to keep everything on this device only. */
+let FIREBASE_CONFIG = null;
+/* Or skip editing this file: put a file named firebase-config.txt next to index.html in the GitHub repo
+   (the same file your Spray Chart repo uses) and it is read automatically. */
+function parseFB(txt){const cfg={},re=/\b(apiKey|authDomain|projectId|storageBucket|messagingSenderId|appId|measurementId)\s*:\s*["'`]([^"'`]+)["'`]/g;let m;while((m=re.exec(String(txt||''))))cfg[m[1]]=m[2].trim();
+  if(!cfg.apiKey||!cfg.projectId||!cfg.appId)return null;if(!cfg.authDomain)cfg.authDomain=cfg.projectId+'.firebaseapp.com';return cfg}
+const cloud={ready:false,user:null,status:'off',err:'',dirty:new Set(),unsub:[],t:null,F:null,Au:null,db:null,auth:null};
+function load(){try{const v=JSON.parse(localStorage.getItem(KEY));if(v&&Array.isArray(v.pitches)&&Array.isArray(v.types)){if(!Array.isArray(v.hist))v.hist=[];v.hist.forEach(h=>{if(!h.id)h.id=uid()});if(!Array.isArray(v.roster)){v.roster=[];const ns=[...new Set([...v.hist.map(h=>(h.pitcher||'').trim()),(v.pitcher||'').trim()].filter(Boolean))];ns.forEach(n=>{const id=uid();v.roster.push({id,name:n});v.hist.forEach(h=>{if((h.pitcher||'').trim()===n)h.pid=id});if((v.pitcher||'').trim()===n)v.pid=id})}const now=Date.now();v.pitches.forEach(q=>{if(!q.ts)q.ts=now});return v}}catch(e){}return sample()}
+function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function save(){S.upd=Date.now();saveLocal();queuePush()}
 let S=load(),cur=S.types[0]||'FB',pend=null,view='ALL',last=null,armed=0;
 
 function stats(list){
@@ -276,9 +314,11 @@ function render(){
     $('run').innerHTML=`<strong>${done?'Script done':'Pitch '+(rn.i+1)+' of '+rn.items.length}</strong><span class="nx">${esc(rn.name||'Script')}${!done&&nx?' · Next: '+nx:''}</span><button class="btn" id="endRun">End script</button>`;}
   const c=T[cur]?T[cur].c:'#888';
   document.documentElement.style.setProperty('--c',c);
-  $('note').textContent=S.sample?'Sample session loaded so you can see it working. Tap New session to start your own.':'Saved on this device as you go. New session keeps this one for reports.';
+  $('note').textContent=S.sample?'Sample session loaded so you can see it working. Tap New session to start your own.':(S.pid?'Logging for '+pname(S.pid)+'. ':'Pick a pitcher at the top so sessions save to him. ')+'Saved on this device as you go.';
   $('note').hidden=false;
-  if(document.activeElement!==$('pitcher'))$('pitcher').value=S.pitcher||'';
+  const pnm=pname(S.pid);S.pitcher=pnm;
+  $('pitcher').innerHTML=`<option value="">${S.roster.length?'Choose pitcher…':'No roster yet'}</option>`+S.roster.map(r=>`<option value="${esc(r.id)}" ${r.id===S.pid?'selected':''}>${esc(r.name)}</option>`).join('')+'<option value="+">+ Add pitcher…</option>';
+  $('pitcher').value=S.pid&&S.roster.some(r=>r.id===S.pid)?S.pid:'';
   $('types').innerHTML=S.types.map(k=>`<button class="chip ${k===cur?'on':''}" data-t="${k}" style="--c:${T[k].c}" aria-pressed="${k===cur}">${SH(k)}${k}</button>`).join('');
   const nm=`<b>${T[cur].n}</b>`;
   $('step').innerHTML=rn&&rn.i<rn.items.length?`${nm} to ${boxTxt(pend)} · tap where it landed`:!S.track?`Tap where the ${nm} landed`:pend==null?`1 · Tap the target for the ${nm} (box, yellow or red)`:`2 · Tap where the ${nm} landed`;
@@ -310,7 +350,7 @@ function render(){
 $('types').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(!b)return;cur=b.dataset.t;render()});
 $('view').addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(!b)return;view=b.dataset.v;render()});
 function log(i,pos){
-  if(S.sample){S.pitches=[];S.hist=[];S.sample=false;S.pitcher=''}
+  if(S.sample)clearSample();
   const p={t:cur,target:S.track?pend:null,loc:i,ts:Date.now()};if(pos)p.pos=pos;
   S.pitches.push(p);
   pend=null;last=i;if(S.run&&S.run.i<S.run.items.length)S.run.i++;save();render();
@@ -328,13 +368,40 @@ $('undo').addEventListener('click',()=>{if(S.run){if(S.run.i>0&&S.pitches.length
 $('bat').addEventListener('click',()=>{S.bat=S.bat==='L'?'R':'L';save();render();if($('ssheet').classList.contains('open'))rScript()});
 new ResizeObserver(drawTz).observe($('tz'));
 $('track').addEventListener('click',()=>{S.track=!S.track;pend=null;save();render()});
-$('pitcher').addEventListener('input',e=>{S.pitcher=e.target.value;save()});
+function clearSample(){S.pitches=[];S.hist=[];S.sample=false;S.roster=S.roster.filter(r=>!r.sample);if(!S.roster.some(r=>r.id===S.pid))S.pid=''}
+function newSess(){const id=uid();cloud.dirty.add(id);return{id,upd:Date.now(),pitcher:pname(S.pid),pid:S.pid||'',pitches:S.pitches,script:S.run?S.run.name:null}}
+function archive(){if(!S.sample&&S.pitches.length)S.hist.push(newSess());S.pitches=[]}
+function pickPitcher(id){
+  if(id===S.pid)return;
+  if(S.sample&&!(S.roster.find(r=>r.id===id)||{}).sample)clearSample();
+  archive();S.pid=id;if(S.run)S.run.i=0;pend=null;last=null;save();render();
+}
+$('pitcher').addEventListener('change',e=>{const v=e.target.value;if(v==='+'){e.target.value=S.pid||'';openRoster(true);return}pickPitcher(v)});
+function rRoster(){
+  const all=allP();
+  $('plist').innerHTML=S.roster.map(r=>{const ps=all.filter(q=>q.pid===r.id),ss=(S.hist||[]).filter(h=>h.pid===r.id).length+(S.pid===r.id&&S.pitches.length?1:0);
+    return`<div class="pl"><input value="${esc(r.name)}" data-ren="${esc(r.id)}" aria-label="Pitcher name"><small>${ss} session${ss===1?'':'s'} · ${ps.length} pitches</small><button class="btn" data-pick="${esc(r.id)}">${r.id===S.pid?'Current':'Pick'}</button><button class="btn" data-rm="${esc(r.id)}" aria-label="Remove ${esc(r.name)}">${rmArm===r.id?'Sure?':'Remove'}</button></div>`}).join('')||'<p class="empty">No pitchers yet. Add your staff below.</p>';
+}
+let rmArm=null;
+function openRoster(focus){rRoster();$('plsheet').classList.add('open');if(focus)setTimeout(()=>$('plNew').focus(),50)}
+$('rosterB').addEventListener('click',()=>openRoster(false));
+$('plClose').addEventListener('click',()=>{$('plsheet').classList.remove('open');render()});
+$('plsheet').addEventListener('click',e=>{
+  if(e.target.id==='plsheet'){$('plsheet').classList.remove('open');render();return}
+  const pk=e.target.closest('[data-pick]');if(pk){pickPitcher(pk.dataset.pick);$('plsheet').classList.remove('open');return}
+  const rm=e.target.closest('[data-rm]');if(rm){const id=rm.dataset.rm;if(rmArm!==id){rmArm=id;rRoster();return}
+    rmArm=null;if(S.pid===id){archive();S.pid=''}S.roster=S.roster.filter(r=>r.id!==id);save();rRoster();render()}
+});
+$('plist').addEventListener('input',e=>{const id=e.target.dataset.ren;if(!id)return;const r=S.roster.find(x=>x.id===id);if(r){r.name=e.target.value;S.hist.forEach(h=>{if(h.pid===id){h.pitcher=r.name;h.upd=Date.now();cloud.dirty.add(h.id)}});save();render()}});
+function addPl(){const n=$('plNew').value.trim();if(!n)return;if(S.sample)clearSample();const id=uid();S.roster.push({id,name:n});$('plNew').value='';if(!S.pid)S.pid=id;save();rRoster();render()}
+$('plAdd').addEventListener('click',addPl);
+$('plNew').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();addPl()}});
 let tm;
 $('newS').addEventListener('click',()=>{
   if(!armed&&S.pitches.length&&!S.sample){armed=1;render();clearTimeout(tm);tm=setTimeout(()=>{armed=0;render()},3000);return}
-  armed=0;const hist=S.sample?[]:S.hist||[];if(!S.sample&&S.pitches.length)hist.push({pitcher:S.pitcher,pitches:S.pitches,script:S.run?S.run.name:null});
+  armed=0;if(S.sample)clearSample();const hist=S.hist||[];if(S.pitches.length)hist.push(newSess());
   if(S.run&&S.run.items.length){keepScript(S.run.name,S.run.items);draft=S.run.items.map(y=>({...y}));$('sName').value=S.run.name||''}
-  S={pitcher:S.sample?'':S.pitcher,types:S.types,pitches:[],track:S.track,sample:false,run:null,bat:S.bat,hist};pend=null;last=null;view='ALL';save();render();
+  S={upd:S.upd,pitcher:pname(S.pid),pid:S.pid,roster:S.roster,types:S.types,pitches:[],track:S.track,sample:false,run:null,bat:S.bat,hist};pend=null;last=null;view='ALL';save();render();
 });
 $('edit').addEventListener('click',()=>{
   $('opts').innerHTML=Object.keys(T).map(k=>`<label class="opt"><input type="checkbox" value="${k}" ${S.types.includes(k)?'checked':''}>${SH(k)}${T[k].n} (${k}) <small style="color:var(--mute)">${SHN[SHP[k]]}</small></label>`).join('');
@@ -368,7 +435,7 @@ let saved;try{saved=JSON.parse(localStorage.getItem(SKEY))}catch(e){}
 if(!Array.isArray(saved))saved=[];
 try{if(!localStorage.getItem('bullpen-presets-v2')){BUILTIN.forEach(x=>{if(!saved.some(y=>y.name===x.name))saved.push(x)});localStorage.setItem('bullpen-presets-v2','1');localStorage.setItem(SKEY,JSON.stringify(saved))}}catch(e){if(!saved.length)saved=BUILTIN.slice()}
 try{if(!localStorage.getItem('bullpen-presets-v3')){const x=BUILTIN.find(y=>y.name==='2-strike put-away');if(!saved.some(y=>y.name===x.name))saved.push(x);localStorage.setItem('bullpen-presets-v3','1');localStorage.setItem(SKEY,JSON.stringify(saved))}}catch(e){}
-const saveScripts=()=>{try{localStorage.setItem(SKEY,JSON.stringify(saved))}catch(e){}};
+const saveScripts=()=>{try{localStorage.setItem(SKEY,JSON.stringify(saved))}catch(e){}if(typeof S!=='undefined'&&S)save()};
 function keepScript(name,items){const nm=(name||'').trim()||'Script '+(saved.length+1),js=JSON.stringify(items);
   if(saved.some(x=>x.name===nm&&JSON.stringify(x.items)===js))return nm;
   const ex=saved.findIndex(x=>x.name===nm),v={name:nm,items:items.map(y=>({...y}))};if(ex>=0)saved[ex]=v;else saved.push(v);saveScripts();return nm}
@@ -411,7 +478,7 @@ $('sClear').addEventListener('click',()=>{draft=[];$('sName').value='';rScript()
 $('sSave').addEventListener('click',()=>{if(!draft.length)return;const name=$('sName').value.trim()||'Script '+(saved.length+1);
   const ex=saved.findIndex(x=>x.name===name);const v={name,items:draft.map(y=>({...y}))};if(ex>=0)saved[ex]=v;else saved.push(v);saveScripts();render();$('sSave').textContent='Saved';setTimeout(()=>$('sSave').textContent='Save',1200);rScript()});
 function startRun(name,items){
-  if(S.sample){S.pitches=[];S.hist=[];S.sample=false;S.pitcher=''}
+  if(S.sample)clearSample();
   items.forEach(x=>{if(!S.types.includes(x.t))S.types.push(x.t)});
   const nm=keepScript(name,items);
   S.run={name:nm,items:items.map(y=>({...y})),i:0};S.track=true;last=null;pend=null;
@@ -426,8 +493,8 @@ let dl=null;(async()=>{try{dl=await window.claude?.use('downloads')}catch(e){dl=
 const p2=n=>String(n).padStart(2,'0');
 const dayKey=ts=>{const d=new Date(ts);return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate())};
 const dayLbl=(k,o)=>{const[y,m,d]=k.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString(undefined,o||{weekday:'short',month:'short',day:'numeric'})};
-const who=p=>(p.pr||p.sp||'').trim()||'No name';
-function allP(){return[...(S.hist||[]).flatMap(h=>h.pitches.map(q=>({...q,sp:h.pitcher}))),...S.pitches.map(q=>({...q,sp:S.pitcher}))].filter(q=>q.ts)}
+const who=p=>(pname(p.pid)||p.sp||'').trim()||'No name';
+function allP(){return[...(S.hist||[]).flatMap(h=>h.pitches.map(q=>({...q,sp:h.pitcher,pid:h.pid}))),...S.pitches.map(q=>({...q,sp:S.pitcher,pid:S.pid}))].filter(q=>q.ts)}
 let rWho='ALL',rSel=new Set();
 function rReport(){
   const all=allP(),names=[...new Set(all.map(who))];
@@ -531,7 +598,89 @@ $('rGo').addEventListener('click',async()=>{
   }catch(err){const c=err&&err.code;msg.textContent=c==='declined'?'Download cancelled.':c==='rate_limited'?'Another save is open. Try again in a moment.':err&&err.message==='load'?"Couldn't load the PDF maker. Check your connection and try again.":"Couldn't save the report here. Try opening the page in a browser."}
   finally{$('rGo').disabled=false}
 });
+
+/* ---------- cloud sync ---------- */
+const clean=o=>JSON.parse(JSON.stringify(o));
+const stRef=()=>cloud.F.doc(cloud.db,'users',cloud.user.uid,'bullpen','state');
+const sessCol=()=>cloud.F.collection(cloud.db,'users',cloud.user.uid,'bullpenSessions');
+function queuePush(){if(!cloud.user)return;clearTimeout(cloud.t);cloud.t=setTimeout(push,1200)}
+async function push(){
+  if(!cloud.user||S.sample)return;const F=cloud.F;cloud.status='busy';cloudUI();
+  try{
+    const jobs=[F.setDoc(stRef(),clean({roster:S.roster,types:S.types,bat:S.bat||'R',track:S.track,pid:S.pid||'',cur:S.pitches,run:S.run||null,scripts:saved,upd:S.upd||Date.now()}))];
+    [...cloud.dirty].forEach(id=>{const h=S.hist.find(x=>x.id===id);cloud.dirty.delete(id);if(h)jobs.push(F.setDoc(F.doc(sessCol(),id),clean(h)))});
+    if(!navigator.onLine){cloud.status='offline';cloudUI()}
+    await Promise.all(jobs);cloud.status='ok';cloud.err='';
+  }catch(e){cloud.status='bad';cloud.err=e&&e.code==='permission-denied'?'The cloud database refused access. Check the Firestore rules in Firebase.':'Sync problem: '+((e&&(e.code||e.message))||'unknown')}
+  cloudUI();
+}
+function adoptState(r){
+  const rc=r.cur||[],mine=S.pitches.filter(p=>!rc.some(q=>q.ts===p.ts));
+  if(mine.length&&!S.sample)S.hist.push(newSess());
+  S.roster=r.roster||[];S.types=r.types&&r.types.length?r.types:S.types;S.bat=r.bat||'R';S.track=r.track!==false;S.pid=r.pid||'';S.pitches=rc;S.run=r.run||null;S.upd=r.upd||0;
+  if(Array.isArray(r.scripts)){saved=r.scripts;try{localStorage.setItem(SKEY,JSON.stringify(saved))}catch(e){}}
+  S.pitcher=pname(S.pid);pend=null;last=null;
+}
+function mergeSess(r){if(!r||!r.id)return;const i=S.hist.findIndex(h=>h.id===r.id);if(i<0)S.hist.push(r);else if((r.upd||0)>(S.hist[i].upd||0))S.hist[i]=r}
+function stopSync(){cloud.unsub.forEach(u=>{try{u()}catch(e){}});cloud.unsub=[]}
+async function startSync(){
+  stopSync();const F=cloud.F;cloud.status='busy';cloudUI();
+  try{
+    if(S.sample){clearSample();S.upd=0}
+    const [ss,sc]=await Promise.all([F.getDoc(stRef()),F.getDocs(sessCol())]);
+    const remote=sc.docs.map(d=>d.data());
+    S.hist.forEach(h=>{const r=remote.find(x=>x.id===h.id);if(!r||(h.upd||0)>(r.upd||0))cloud.dirty.add(h.id)});
+    remote.forEach(mergeSess);S.hist.sort((a,b)=>((a.pitches[0]||{}).ts||0)-((b.pitches[0]||{}).ts||0));
+    if(ss.exists()&&(ss.data().upd||0)>(S.upd||0))adoptState(ss.data());
+    saveLocal();render();await push();
+    cloud.unsub.push(F.onSnapshot(stRef(),snap=>{if(snap.metadata.hasPendingWrites||!snap.exists())return;const r=snap.data();if((r.upd||0)>(S.upd||0)){adoptState(r);saveLocal();render()}}));
+    cloud.unsub.push(F.onSnapshot(sessCol(),q=>{let ch=0;q.docChanges().forEach(c=>{if(c.type!=='removed'&&!c.doc.metadata.hasPendingWrites){mergeSess(c.doc.data());ch=1}});if(ch){saveLocal();render()}},
+      e=>{cloud.status='bad';cloud.err=e.code==='permission-denied'?'The cloud database refused access. Check the Firestore rules in Firebase.':'Sync stopped: '+e.code;cloudUI()}));
+  }catch(e){cloud.status=navigator.onLine?'bad':'offline';cloud.err=navigator.onLine?'Could not reach the cloud: '+((e&&(e.code||e.message))||'unknown'):'';cloudUI()}
+}
+function authMsg(e){const c=(e&&e.code)||'';
+  if(c==='auth/unauthorized-domain')return`This web address (${location.hostname}) is not on your Firebase authorized domains list. In Firebase go to Authentication → Settings → Authorized domains and add it.`;
+  if(c==='auth/network-request-failed')return'No internet connection. Try again when you have signal.';
+  if(c==='auth/operation-not-allowed')return'Google sign-in is not turned on in Firebase. Go to Authentication → Sign-in method and enable Google.';
+  return'Sign-in did not work ('+(c||(e&&e.message)||'unknown error')+').'}
+async function signIn(){if(!cloud.ready)return;const Au=cloud.Au,pr=new Au.GoogleAuthProvider();pr.setCustomParameters({prompt:'select_account'});cloud.err='';cloudUI();
+  try{await Au.signInWithPopup(cloud.auth,pr)}catch(e){
+    if(e.code==='auth/popup-blocked'||e.code==='auth/operation-not-supported-in-this-environment'){try{await Au.signInWithRedirect(cloud.auth,pr)}catch(e2){cloud.err=authMsg(e2)}}
+    else if(e.code!=='auth/popup-closed-by-user'&&e.code!=='auth/cancelled-popup-request')cloud.err=authMsg(e);cloudUI()}}
+let outArm=0;
+function cloudUI(){
+  const b=$('cloudB');if(!FIREBASE_CONFIG){b.hidden=true;return}b.hidden=false;
+  const u=cloud.user,st=!navigator.onLine&&u?'offline':cloud.status;
+  const cls=!u?'':st==='ok'?'ok':st==='busy'?'busy':st==='bad'?'bad':'';
+  b.innerHTML=`<span class="cdot ${cls}"></span>${!u?'Sign in':st==='ok'?'Synced':st==='busy'?'Saving':st==='offline'?'Offline':st==='bad'?'Sync issue':'Cloud'}`;
+  $('acInfo').textContent=!cloud.ready?(cloud.err?'':'Loading sign-in…'):u?`Signed in as ${u.email||u.displayName||'Google user'}. Pitches, sessions, roster and scripts sync across your devices. Everything still saves on this device first, so it works with no signal.`:'Sign in with Google to back up your sessions, roster and scripts and keep them in sync on your phone and iPad.';
+  $('acErr').textContent=cloud.err||'';
+  $('acIn').hidden=!!u||!cloud.ready;$('acOut').hidden=!u;$('acNow').hidden=!u;$('acOut').textContent=outArm?'Tap again to sign out':'Sign out';
+}
+async function initCloud(){
+  if(!FIREBASE_CONFIG&&/^https?:/.test(location.protocol)){try{const r=await fetch('firebase-config.txt',{cache:'no-cache'});if(r.ok)FIREBASE_CONFIG=parseFB(await r.text())}catch(e){}}
+  if(!FIREBASE_CONFIG){cloudUI();return}cloudUI();
+  try{const B='https://www.gstatic.com/firebasejs/10.12.2/';
+    const [A,Au,F]=await Promise.all([import(B+'firebase-app.js'),import(B+'firebase-auth.js'),import(B+'firebase-firestore.js')]);
+    const app=A.getApps().length?A.getApp():A.initializeApp(FIREBASE_CONFIG);
+    cloud.Au=Au;cloud.F=F;cloud.auth=Au.getAuth(app);
+    try{cloud.db=F.initializeFirestore(app,{localCache:F.persistentLocalCache({tabManager:F.persistentMultipleTabManager()})})}catch(e){cloud.db=F.getFirestore(app)}
+    cloud.ready=true;
+    Au.getRedirectResult(cloud.auth).catch(e=>{cloud.err=authMsg(e);cloudUI()});
+    Au.onAuthStateChanged(cloud.auth,u=>{cloud.user=u;if(u)startSync();else{stopSync();cloud.status='off'}cloudUI()});
+  }catch(e){cloud.err="Couldn't load cloud sign-in. Check your connection and reload."}
+  cloudUI();
+}
+$('cloudB').addEventListener('click',()=>{outArm=0;cloudUI();$('acsheet').classList.add('open')});
+$('acClose').addEventListener('click',()=>$('acsheet').classList.remove('open'));
+$('acsheet').addEventListener('click',e=>{if(e.target.id==='acsheet')$('acsheet').classList.remove('open')});
+$('acIn').addEventListener('click',signIn);
+$('acNow').addEventListener('click',()=>{if(cloud.user)startSync()});
+$('acOut').addEventListener('click',async()=>{if(!outArm){outArm=1;cloudUI();setTimeout(()=>{outArm=0;cloudUI()},3000);return}outArm=0;try{await cloud.Au.signOut(cloud.auth)}catch(e){}$('acsheet').classList.remove('open')});
+window.addEventListener('online',()=>{cloudUI();if(cloud.user)push()});
+window.addEventListener('offline',cloudUI);
 render();
+initCloud();
 }
 </script>
 </body>
