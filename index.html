@@ -30,6 +30,27 @@ button{cursor:pointer}
 .top .btn.ghost{background:transparent;color:#fff;border:1.5px solid rgba(255,255,255,.7)}
 .cdot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:7px;background:#bbb;box-shadow:0 0 0 2px rgba(255,255,255,.6)}
 .cdot.ok{background:#3ccf6e}.cdot.busy{background:#ffd23f}.cdot.bad{background:#ff5a4e}
+#split{display:none;padding:14px max(2vw,10px) 40px;max-width:1400px;margin:0 auto}
+body.split main{display:none}body.split #split{display:block}body.split #pitcher{display:none}
+.splitbar{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;margin-bottom:12px;padding:12px}
+.splitbar strong{font:700 19px "Barlow Condensed",sans-serif}
+.splitbar .lsel{flex:0 1 240px}
+.lanes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
+@media(max-width:759px){.lanes{grid-template-columns:minmax(0,1fr)}}
+.lane{padding:12px}
+.lane .gwrap{max-width:max(250px,min(430px,calc((100vh - 470px)*.86)))}
+body.split .note{display:none}
+.lhead{display:flex;gap:8px;margin-bottom:10px}
+.lsel{height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 10px;font:600 16px Barlow,sans-serif;min-width:0}
+.lhead .lsel{flex:1}
+.lane .run{margin:0 0 8px}
+.lane .chips{gap:6px}.lane .chip{min-height:40px;padding:0 11px;font-size:17px}
+.lane .chip:disabled{opacity:.55}
+.lane .step{margin:8px 0;font-size:16px}
+.lstat{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;margin-top:10px;font-size:14px;color:var(--mute)}
+.lstat b{font:700 20px "Barlow Condensed",sans-serif;color:var(--ink)}
+.lstat .btn{margin-left:auto}
+.lane .recent{margin-top:8px}
 .pl{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}
 .pl input{flex:1 1 100%;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 10px;font-size:16px}
 .pl small{color:var(--mute);font-size:13px;white-space:nowrap;flex:1}
@@ -147,6 +168,7 @@ pre{white-space:pre-wrap;background:var(--zone);padding:12px;border-radius:10px;
   <h1>Bullpen Tracker</h1>
   <select id="pitcher" aria-label="Pitcher"></select>
   <button class="btn ghost" id="rosterB">Roster</button>
+  <button class="btn ghost" id="splitB" hidden>Split view</button>
   <button class="btn ghost" id="cloudB" hidden></button>
   <button class="btn" id="newS">New session</button>
 </header>
@@ -183,6 +205,17 @@ pre{white-space:pre-wrap;background:var(--zone);padding:12px;border-radius:10px;
     <pre id="sum" hidden></pre>
   </section>
 </main>
+<div id="split">
+  <div class="card splitbar">
+    <strong>Same script for both</strong>
+    <select class="lsel" id="bothSel" aria-label="Script for both lanes"></select>
+    <button class="btn main" id="bothGo">Start for both</button>
+    <button class="btn" id="bothBuild">Build script</button>
+    <button class="btn" id="bothEnd">End scripts</button>
+    <button class="btn" id="bothRep">Print report</button>
+  </div>
+  <div class="lanes" id="lanes"></div>
+</div>
 <div class="sheet" id="ssheet"><div class="card" role="dialog" aria-label="Script a bullpen">
   <h2 style="margin-top:0">Script a bullpen</h2>
   <div class="chips" id="sTypes"></div>
@@ -237,7 +270,9 @@ const inZ=i=>{const r=Math.floor(i/5),c=i%5;return r>0&&r<4&&c>0&&c<4};
 const zn=i=>(Math.floor(i/5)-1)*3+(i%5);
 const pname=id=>{const r=(S.roster||[]).find(x=>x.id===id);return r?r.name:''};
 const ZONE=[6,7,8,11,12,13,16,17,18];
-const flipX=()=>(S.bat==='L')!==(S.pv==='P');
+let BATO=null;
+const flipX=()=>((BATO||S.bat)==='L')!==(S.pv==='P');
+const withBat=(b,f)=>{const o=BATO;BATO=b;try{return f()}finally{BATO=o}};
 const ZORD=()=>flipX()?[8,7,6,13,12,11,18,17,16]:ZONE;
 const mx=x=>flipX()?+(1-x).toFixed(3):x;
 const SIDE=['up','down','in','out'],SW={up:'up',down:'down',in:'inside',out:'outside'};
@@ -316,7 +351,7 @@ function render(){
     $('run').innerHTML=`<strong>${done?'Script done':'Pitch '+(rn.i+1)+' of '+rn.items.length}</strong><span class="nx">${esc(rn.name||'Script')}${!done&&nx?' · Next: '+nx:''}</span><button class="btn" id="endRun">End script</button>`;}
   const c=T[cur]?T[cur].c:'#888';
   document.documentElement.style.setProperty('--c',c);
-  $('note').textContent=S.sample?'Sample session loaded so you can see it working. Tap New session to start your own.':(S.pid?'Logging for '+pname(S.pid)+'. ':'Pick a pitcher at the top so sessions save to him. ')+'Saved on this device as you go.';
+  $('note').textContent=S.sample?'Sample session loaded so you can see it working. Tap New session to start your own.':(S.split?'Split view: two pens at once. Each side saves to its own pitcher.':(S.pid?'Logging for '+pname(S.pid)+'. ':'Pick a pitcher at the top so sessions save to him. ')+'Saved on this device as you go.');
   $('note').hidden=false;
   const pnm=pname(S.pid);S.pitcher=pnm;
   $('pitcher').innerHTML=`<option value="">${S.roster.length?'Choose pitcher…':'No roster yet'}</option>`+S.roster.map(r=>`<option value="${esc(r.id)}" ${r.id===S.pid?'selected':''}>${esc(r.name)}</option>`).join('')+'<option value="+">+ Add pitcher…</option>';
@@ -347,6 +382,7 @@ function render(){
   $('tbl').innerHTML=rows||'<tr><td colspan="5" class="empty">Throw a pitch to see splits.</td></tr>';
   $('view').innerHTML=[`<button class="chip ${view==='ALL'?'on':''}" data-v="ALL">All</button>`,...used.map(k=>`<button class="chip ${view===k?'on':''}" data-v="${k}" style="--c:${T[k].c}">${SH(k)}${k}</button>`)].join('');
   if(typeof saved!=='undefined')$('presets').innerHTML=saved.map((x,k)=>`<button class="chip ${S.run&&S.run.name===x.name?'on':''}" data-pre="${k}">${esc(x.name)} <small>${x.items.length}</small></button>`).join('')||'<span class="empty">No presets yet.</span>';
+  renderSplit();
   $('newS').textContent=armed?'Tap again to start new':'New session';
 }
 
@@ -373,7 +409,7 @@ $('bat').addEventListener('click',()=>{S.bat=S.bat==='L'?'R':'L';save();render()
 new ResizeObserver(drawTz).observe($('tz'));
 $('track').addEventListener('click',()=>{S.track=!S.track;pend=null;save();render()});
 function clearSample(){S.pitches=[];S.hist=[];S.sample=false;S.roster=S.roster.filter(r=>!r.sample);if(!S.roster.some(r=>r.id===S.pid))S.pid=''}
-function newSess(){const id=uid();cloud.dirty.add(id);return{id,upd:Date.now(),pitcher:pname(S.pid),pid:S.pid||'',pitches:S.pitches,script:S.run?S.run.name:null}}
+function newSess(l){l=l||S;const id=uid();cloud.dirty.add(id);return{id,upd:Date.now(),pitcher:pname(l.pid),pid:l.pid||'',pitches:l.pitches,script:l.run?l.run.name:null}}
 function archive(){if(!S.sample&&S.pitches.length)S.hist.push(newSess());S.pitches=[]}
 function pickPitcher(id){
   if(id===S.pid)return;
@@ -402,10 +438,11 @@ $('plAdd').addEventListener('click',addPl);
 $('plNew').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();addPl()}});
 let tm;
 $('newS').addEventListener('click',()=>{
-  if(!armed&&S.pitches.length&&!S.sample){armed=1;render();clearTimeout(tm);tm=setTimeout(()=>{armed=0;render()},3000);return}
+  if(!armed&&(S.pitches.length||(S.lanes||[]).some(l=>l.pitches.length))&&!S.sample){armed=1;render();clearTimeout(tm);tm=setTimeout(()=>{armed=0;render()},3000);return}
   armed=0;if(S.sample)clearSample();const hist=S.hist||[];if(S.pitches.length)hist.push(newSess());
+  (S.lanes||[]).forEach(l=>{if(l.pitches.length)hist.push(newSess(l));l.pitches=[];l.pend=null;l.last=null;if(l.run)l.run.i=0});
   if(S.run&&S.run.items.length){keepScript(S.run.name,S.run.items);draft=S.run.items.map(y=>({...y}));$('sName').value=S.run.name||''}
-  S={upd:S.upd,pitcher:pname(S.pid),pid:S.pid,roster:S.roster,types:S.types,pitches:[],track:S.track,sample:false,run:null,bat:S.bat,pv:S.pv,hist};pend=null;last=null;view='ALL';save();render();
+  S={upd:S.upd,pitcher:pname(S.pid),pid:S.pid,roster:S.roster,types:S.types,pitches:[],track:S.track,sample:false,run:null,bat:S.bat,pv:S.pv,split:S.split,lanes:S.lanes,hist};pend=null;last=null;view='ALL';save();render();
 });
 $('edit').addEventListener('click',()=>{
   $('opts').innerHTML=Object.keys(T).map(k=>`<label class="opt"><input type="checkbox" value="${k}" ${S.types.includes(k)?'checked':''}>${SH(k)}${T[k].n} (${k}) <small style="color:var(--mute)">${SHN[SHP[k]]}</small></label>`).join('');
@@ -485,6 +522,7 @@ function startRun(name,items){
   if(S.sample)clearSample();
   items.forEach(x=>{if(!S.types.includes(x.t))S.types.push(x.t)});
   const nm=keepScript(name,items);
+  if(S.split){S.lanes.forEach(l=>{l.run={name:nm,items:items.map(y=>({...y})),i:0};l.pend=null});S.track=true;draft=items.map(y=>({...y}));$('sName').value=nm;$('ssheet').classList.remove('open');save();render();return}
   S.run={name:nm,items:items.map(y=>({...y})),i:0};S.track=true;last=null;pend=null;
   draft=items.map(y=>({...y}));$('sName').value=nm;
   $('ssheet').classList.remove('open');save();render();window.scrollTo({top:0,behavior:'smooth'})}
@@ -498,7 +536,7 @@ const p2=n=>String(n).padStart(2,'0');
 const dayKey=ts=>{const d=new Date(ts);return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate())};
 const dayLbl=(k,o)=>{const[y,m,d]=k.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString(undefined,o||{weekday:'short',month:'short',day:'numeric'})};
 const who=p=>(pname(p.pid)||p.sp||'').trim()||'No name';
-function allP(){return[...(S.hist||[]).flatMap(h=>h.pitches.map(q=>({...q,sp:h.pitcher,pid:h.pid}))),...S.pitches.map(q=>({...q,sp:S.pitcher,pid:S.pid}))].filter(q=>q.ts)}
+function allP(){return[...(S.hist||[]).flatMap(h=>h.pitches.map(q=>({...q,sp:h.pitcher,pid:h.pid}))),...S.pitches.map(q=>({...q,sp:S.pitcher,pid:S.pid})),...(S.lanes||[]).flatMap(l=>l.pitches.map(q=>({...q,sp:pname(l.pid),pid:l.pid})))].filter(q=>q.ts)}
 let rWho='ALL',rSel=new Set();
 function rReport(){
   const all=allP(),names=[...new Set(all.map(who))];
@@ -611,7 +649,7 @@ function queuePush(){if(!cloud.user)return;clearTimeout(cloud.t);cloud.t=setTime
 async function push(){
   if(!cloud.user||S.sample)return;const F=cloud.F;cloud.status='busy';cloudUI();
   try{
-    const jobs=[F.setDoc(stRef(),clean({roster:S.roster,types:S.types,bat:S.bat||'R',pv:S.pv||'C',track:S.track,pid:S.pid||'',cur:S.pitches,run:S.run||null,scripts:saved,upd:S.upd||Date.now()}))];
+    const jobs=[F.setDoc(stRef(),clean({roster:S.roster,types:S.types,bat:S.bat||'R',pv:S.pv||'C',track:S.track,pid:S.pid||'',cur:S.pitches,run:S.run||null,split:!!S.split,lanes:S.lanes||null,scripts:saved,upd:S.upd||Date.now()}))];
     [...cloud.dirty].forEach(id=>{const h=S.hist.find(x=>x.id===id);cloud.dirty.delete(id);if(h)jobs.push(F.setDoc(F.doc(sessCol(),id),clean(h)))});
     if(!navigator.onLine){cloud.status='offline';cloudUI()}
     await Promise.all(jobs);cloud.status='ok';cloud.err='';
@@ -623,6 +661,7 @@ function adoptState(r){
   if(mine.length&&!S.sample)S.hist.push(newSess());
   S.roster=r.roster||[];S.types=r.types&&r.types.length?r.types:S.types;S.bat=r.bat||'R';S.pv=r.pv||S.pv||'C';S.track=r.track!==false;S.pid=r.pid||'';S.pitches=rc;S.run=r.run||null;S.upd=r.upd||0;
   if(Array.isArray(r.scripts)){saved=r.scripts;try{localStorage.setItem(SKEY,JSON.stringify(saved))}catch(e){}}
+  S.split=!!r.split;S.lanes=r.lanes||null;if(S.split&&(!S.lanes||S.lanes.length<2))S.split=false;
   S.pitcher=pname(S.pid);pend=null;last=null;
 }
 function mergeSess(r){if(!r||!r.id)return;const i=S.hist.findIndex(h=>h.id===r.id);if(i<0)S.hist.push(r);else if((r.upd||0)>(S.hist[i].upd||0))S.hist[i]=r}
@@ -683,6 +722,75 @@ $('acNow').addEventListener('click',()=>{if(cloud.user)startSync()});
 $('acOut').addEventListener('click',async()=>{if(!outArm){outArm=1;cloudUI();setTimeout(()=>{outArm=0;cloudUI()},3000);return}outArm=0;try{await cloud.Au.signOut(cloud.auth)}catch(e){}$('acsheet').classList.remove('open')});
 window.addEventListener('online',()=>{cloudUI();if(cloud.user)push()});
 window.addEventListener('offline',cloudUI);
+/* ---------- split view ---------- */
+const WIDE=window.matchMedia('(min-width: 760px)');
+function laneOn(l,c){return l.pend!=null&&[].concat(l.pend).some(t=>t===c||(t===-1&&ringOf(c)===1)||(t===-2&&ringOf(c)===2))}
+function renderSplit(){
+  document.body.classList.toggle('split',!!S.split);
+  $('splitB').hidden=!(WIDE.matches||S.split);$('splitB').textContent=S.split?'Single view':'Split view';
+  if(!S.split||!S.lanes)return;
+  $('bothSel').innerHTML='<option value="">Pick a script…</option>'+saved.map((x,i)=>`<option value="${i}">${esc(x.name)} (${x.items.length})</option>`).join('');
+  $('lanes').innerHTML=S.lanes.map((l,k)=>withBat(l.bat||'R',()=>{
+    const rn=l.run,live=rn&&rn.i<rn.items.length;
+    if(live){l.cur=rn.items[rn.i].t;l.pend=rn.items[rn.i].b}
+    if(!S.types.includes(l.cur))l.cur=S.types[0];
+    const c=T[l.cur].c,a=stats(l.pitches),nm=`<b>${T[l.cur].n}</b>`;
+    const popts=`<option value="">${S.roster.length?'Choose pitcher…':'Add pitchers in Roster'}</option>`+S.roster.map(r=>`<option value="${esc(r.id)}" ${r.id===l.pid?'selected':''}>${esc(r.name)}</option>`).join('');
+    const runH=rn?`<div class="run"><strong>${live?'Pitch '+(rn.i+1)+' of '+rn.items.length:'Script done'}</strong><span class="nx">${esc(rn.name||'Script')}${live?' · Next: '+rn.items.slice(rn.i+1,rn.i+4).map(x=>x.t+' '+lab(x.b)).join(' · '):''}</span><button class="btn lend">End</button></div>`
+      :`<div class="lhead"><select class="lsel lscr" aria-label="Start a script on this side"><option value="">Run a script on this side…</option>${saved.map((x,i)=>`<option value="${i}">${esc(x.name)} (${x.items.length})</option>`).join('')}</select></div>`;
+    const step=live?`${nm} to ${boxTxt(l.pend)} · tap where it landed`:!S.track?`Tap where the ${nm} landed`:l.pend==null?`1 · Tap the target for the ${nm}`:`2 · Tap where the ${nm} landed`;
+    const cells=ZORD().map(i=>{const ps=l.pitches.filter(p=>p.loc===i);return`<button class="cell ${l.pend!=null&&isT(l.pend,i)?'tgt':''} ${l.last===i?'hit':''}" data-i="${i}" aria-label="Box ${zn(i)}"><span class="zn">${zn(i)}</span><span class="dots">${ps.length>9?`<b class="cnt">${ps.length}</b>`:ps.map(p=>SH(p.t)).join('')}</span></button>`}).join('');
+    const lp=l.pitches[l.pitches.length-1];
+    const balls=l.pitches.filter(p=>p.loc<0&&p.pos).map(p=>`<span class="bdm ${p===lp&&l.last!=null&&l.last<0?'new':''}" style="left:${mx(p.pos[0])*100}%;top:${p.pos[1]*100}%">${SH(p.t)}</span>`).join('');
+    const pills=l.pitches.slice(-8).reverse().map(p=>`<span class="pill" style="--c:${T[p.t]?T[p.t].c:'#888'}">${SH(p.t)}${p.t}<em>${inZ(p.loc)?'S':nm1(p.loc)}${p.target==null?'':isT(p.target,p.loc)?' ✓':' ✗'}</em></span>`).join('');
+    return`<section class="card lane" data-l="${k}" style="--c:${c}">
+      <div class="lhead"><select class="lsel lp" aria-label="Pitcher on this side">${popts}</select><button class="btn lbat">Batter: ${l.bat==='L'?'LHH':'RHH'}</button></div>
+      ${runH}
+      <div class="chips">${S.types.map(t=>`<button class="chip ${t===l.cur?'on':''}" data-lt="${t}" style="--c:${T[t].c}" ${live?'disabled':''}>${SH(t)}${t}</button>`).join('')}</div>
+      <div class="step">${step}</div>
+      <div class="gwrap"><div class="tz"><span class="lab">RED ZONE</span><div class="yz"><span class="lab">YELLOW ZONE</span><div class="grid">${cells}</div></div><svg class="seg" aria-hidden="true"></svg><div class="bd">${balls}</div></div></div>
+      <div class="lstat"><span><b>${a.n}</b> pitches</span><span>Strike <b>${pct(a.sp)}</b></span><span>Exec <b>${pct(a.ep)}</b></span><span>Y <b>${a.y}</b> · R <b>${a.rd}</b></span><button class="btn lundo">Undo</button></div>
+      <div class="recent">${pills}</div>
+    </section>`})).join('');
+  drawLanes();
+}
+function drawLanes(){if(!S.split||!S.lanes)return;$('lanes').querySelectorAll('.lane').forEach(el=>{const l=S.lanes[+el.dataset.l];if(!l)return;const tz=el.querySelector('.tz');if(!tz.offsetWidth)return;
+  withBat(l.bat||'R',()=>drawSeg(el.querySelector('.seg'),geo(tz,tz.querySelector('.yz'),tz.querySelector('.grid')),c=>laneOn(l,c)))})}
+new ResizeObserver(drawLanes).observe($('lanes'));
+WIDE.addEventListener('change',()=>renderSplit());
+function laneLog(l,i,pos){if(S.sample)clearSample();const p={t:l.cur,target:S.track?l.pend:null,loc:i,ts:Date.now()};if(pos)p.pos=pos;l.pitches.push(p);l.pend=null;l.last=i;if(l.run&&l.run.i<l.run.items.length)l.run.i++;save();render()}
+function lanePick(l,id){if(id===l.pid)return;if(S.sample)clearSample();if(l.pitches.length)S.hist.push(newSess(l));l.pitches=[];l.pid=id;l.pend=null;l.last=null;if(l.run)l.run.i=0;save();render()}
+function laneRun(l,x){x.items.forEach(y=>{if(!S.types.includes(y.t))S.types.push(y.t)});l.run={name:x.name,items:x.items.map(y=>({...y})),i:0};l.pend=null;S.track=true}
+$('lanes').addEventListener('click',e=>{
+  const el=e.target.closest('.lane');if(!el)return;const l=S.lanes[+el.dataset.l];if(!l)return;
+  const t=e.target.closest('[data-lt]');if(t){l.cur=t.dataset.lt;renderSplit();return}
+  if(e.target.closest('.lbat')){l.bat=l.bat==='L'?'R':'L';save();render();return}
+  if(e.target.closest('.lend')){l.run=null;l.pend=null;save();render();return}
+  if(e.target.closest('.lundo')){if(l.run){if(l.run.i>0&&l.pitches.length){l.pitches.pop();l.run.i--}}else if(l.pend!=null)l.pend=null;else l.pitches.pop();l.last=null;save();render();return}
+  const tz=e.target.closest('.tz');if(!tz)return;
+  const cell=e.target.closest('[data-i]');
+  if(cell){const i=+cell.dataset.i;if(S.track&&l.pend==null){l.pend=i;l.last=null;renderSplit();return}laneLog(l,i);return}
+  const ring=withBat(l.bat||'R',()=>hitRing(geo(tz,tz.querySelector('.yz'),tz.querySelector('.grid')),e.clientX,e.clientY))??(e.target.closest('.yz')?-1:-2);
+  if(S.track&&l.pend==null){l.pend=ring;l.last=null;renderSplit();return}
+  const Rc=tz.getBoundingClientRect();const pos=[(e.clientX-Rc.left)/Rc.width,(e.clientY-Rc.top)/Rc.height].map(x=>+Math.min(1,Math.max(0,x)).toFixed(3));
+  pos[0]=withBat(l.bat||'R',()=>mx(pos[0]));laneLog(l,ring,pos);
+});
+$('lanes').addEventListener('change',e=>{const el=e.target.closest('.lane');if(!el)return;const l=S.lanes[+el.dataset.l];
+  if(e.target.classList.contains('lp')){lanePick(l,e.target.value);return}
+  if(e.target.classList.contains('lscr')){const x=saved[+e.target.value];if(x){if(S.sample)clearSample();laneRun(l,x);save();render()}}});
+$('bothGo').addEventListener('click',()=>{if($('bothSel').value==='')return;const x=saved[+$('bothSel').value];if(!x)return;if(S.sample)clearSample();S.lanes.forEach(l=>laneRun(l,x));save();render()});
+$('bothEnd').addEventListener('click',()=>{S.lanes.forEach(l=>{l.run=null;l.pend=null});save();render()});
+$('bothBuild').addEventListener('click',()=>$('scr').click());
+$('bothRep').addEventListener('click',()=>$('rep').click());
+$('splitB').addEventListener('click',()=>{
+  if(!S.split){if(S.sample)clearSample();
+    const other=(S.roster.find(r=>r.id!==S.pid)||{}).id||'';
+    S.lanes=[{pid:S.pid||'',pitches:S.pitches,run:S.run,bat:S.bat||'R',cur:cur,pend:null},{pid:other,pitches:[],run:S.run?{...S.run,i:0}:null,bat:S.bat||'R',cur:S.types[0],pend:null}];
+    S.pitches=[];S.run=null;S.split=true;pend=null;}
+  else{const[a,b]=S.lanes;if(b.pitches.length)S.hist.push(newSess(b));S.pid=a.pid;S.pitches=a.pitches;S.run=a.run;S.bat=a.bat;S.split=false;S.lanes=null;pend=null;last=null}
+  save();render();window.scrollTo({top:0});
+});
+
 render();
 initCloud();
 }
