@@ -153,7 +153,7 @@ pre{white-space:pre-wrap;background:var(--zone);padding:12px;border-radius:10px;
 .saved .btn{min-height:40px;padding:0 12px}
 .pre h2{margin:18px 0 4px}
 .chip small{font:500 13px Barlow,sans-serif;color:var(--mute)}
-.velo{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin-top:12px;font-weight:600}
+.velo{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin:0 auto 10px;max-width:470px;font-weight:600}
 .velo input,.lvel{width:88px;height:44px;border-radius:10px;border:2px solid var(--line);background:var(--card);color:var(--ink);padding:0 10px;font:700 20px "Barlow Condensed",sans-serif;text-align:center}
 .velo input:focus,.lvel:focus{border-color:var(--clay);outline:none}
 #veloMsg{font-weight:400;color:var(--mute);font-size:14px}
@@ -183,6 +183,7 @@ pre{white-space:pre-wrap;background:var(--zone);padding:12px;border-radius:10px;
     <div class="chips" id="types" role="group" aria-label="Pitch type"></div>
     <div class="run" id="run" hidden></div>
     <div class="step" id="step"></div>
+    <div class="velo" id="veloRow" hidden><label for="velo">Velo for last pitch</label><input id="velo" type="text" inputmode="decimal" enterkeyhint="done" placeholder="mph" autocomplete="off"><span id="veloMsg"></span></div>
     <div class="gwrap">
       <div class="tz" id="tz"><span class="lab">RED ZONE</span><div class="yz"><span class="lab">YELLOW ZONE</span><div class="grid" id="grid"></div></div><svg class="seg" id="tzs" aria-hidden="true"></svg><div class="bd" id="bd"></div></div>
       <div class="cap"><span id="capv">Catcher's view</span><span>Yellow = close · Red = way off</span></div>
@@ -197,7 +198,6 @@ pre{white-space:pre-wrap;background:var(--zone);padding:12px;border-radius:10px;
       <button class="btn" id="edit">Edit pitches</button>
     </div>
     <div class="pre"><h2>Preset scripts</h2><p class="fine" style="margin:0 0 8px">Tap one to start it. Build and name your own under Script.</p><div class="chips" id="presets"></div></div>
-    <div class="velo" id="veloRow" hidden><label for="velo">Velo for last pitch</label><input id="velo" type="text" inputmode="decimal" enterkeyhint="done" placeholder="mph" autocomplete="off"><span id="veloMsg"></span></div>
     <div class="recent" id="recent"></div>
   </section>
   <section class="card">
@@ -828,8 +828,9 @@ function renderSplit(){
       ${runH}
       <div class="chips">${S.types.map(t=>`<button class="chip ${t===l.cur?'on':''}" data-lt="${t}" style="--c:${T[t].c}" ${live?'disabled':''}>${SH(t)}${t}</button>`).join('')}</div>
       <div class="step">${step}</div>
+      ${S.velo?`<div class="velo"><label>Velo for last pitch</label><input class="lvel" type="text" inputmode="decimal" enterkeyhint="done" placeholder="mph" aria-label="Velo for last pitch" value="${lp&&lp.v?lp.v:''}" ${lp?'':'disabled'}></div>`:''}
       <div class="gwrap"><div class="tz"><span class="lab">RED ZONE</span><div class="yz"><span class="lab">YELLOW ZONE</span><div class="grid">${cells}</div></div><svg class="seg" aria-hidden="true"></svg><div class="bd">${balls}</div></div></div>
-      <div class="lstat"><span><b>${a.n}</b> pitches</span><span>Strike <b>${pct(a.sp)}</b></span><span>Exec <b>${pct(a.ep)}</b></span><span>Y <b>${a.y}</b> · R <b>${a.rd}</b></span>${a.va!=null?`<span>Velo <b>${Math.round(a.va*10)/10}</b> · top <b>${a.vt}</b></span>`:''}${S.velo?`<input class="lvel" type="text" inputmode="decimal" enterkeyhint="done" placeholder="mph" aria-label="Velo for last pitch" value="${lp&&lp.v?lp.v:''}" ${lp?'':'disabled'}>`:''}<button class="btn lundo">Undo</button></div>
+      <div class="lstat"><span><b>${a.n}</b> pitches</span><span>Strike <b>${pct(a.sp)}</b></span><span>Exec <b>${pct(a.ep)}</b></span><span>Y <b>${a.y}</b> · R <b>${a.rd}</b></span>${a.va!=null?`<span>Velo <b>${Math.round(a.va*10)/10}</b> · top <b>${a.vt}</b></span>`:''}<button class="btn lundo">Undo</button></div>
       <div class="recent">${pills}</div>
     </section>`})).join('');
   drawLanes();
