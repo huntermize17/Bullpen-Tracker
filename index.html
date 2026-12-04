@@ -153,6 +153,11 @@ pre{white-space:pre-wrap;background:var(--zone);padding:12px;border-radius:10px;
 .saved .btn{min-height:40px;padding:0 12px}
 .pre h2{margin:18px 0 4px}
 .chip small{font:500 13px Barlow,sans-serif;color:var(--mute)}
+.velo{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin-top:12px;font-weight:600}
+.velo input,.lvel{width:88px;height:44px;border-radius:10px;border:2px solid var(--line);background:var(--card);color:var(--ink);padding:0 10px;font:700 20px "Barlow Condensed",sans-serif;text-align:center}
+.velo input:focus,.lvel:focus{border-color:var(--clay);outline:none}
+#veloMsg{font-weight:400;color:var(--mute);font-size:14px}
+.pill .vv{color:var(--ink);margin-left:4px}
 .days{margin:8px 0}
 .day{display:flex;align-items:center;gap:12px;min-height:52px;border-bottom:1px solid var(--line);font-size:16px}
 .day input{width:22px;height:22px;accent-color:var(--clay);flex:none}
@@ -185,19 +190,21 @@ pre{white-space:pre-wrap;background:var(--zone);padding:12px;border-radius:10px;
     <div class="row">
       <button class="btn main" id="undo">Undo</button>
       <button class="btn" id="track"></button>
+      <button class="btn" id="veloB"></button>
       <button class="btn" id="bat"></button>
       <button class="btn" id="pvB"></button>
       <button class="btn" id="scr">Script</button>
       <button class="btn" id="edit">Edit pitches</button>
     </div>
     <div class="pre"><h2>Preset scripts</h2><p class="fine" style="margin:0 0 8px">Tap one to start it. Build and name your own under Script.</p><div class="chips" id="presets"></div></div>
+    <div class="velo" id="veloRow" hidden><label for="velo">Velo for last pitch</label><input id="velo" type="text" inputmode="decimal" enterkeyhint="done" placeholder="mph" autocomplete="off"><span id="veloMsg"></span></div>
     <div class="recent" id="recent"></div>
   </section>
   <section class="card">
     <div class="big" id="big"></div>
     <div class="miss" id="miss"></div>
     <h2>By pitch</h2>
-    <table><thead><tr><th>Pitch</th><th class="r">#</th><th class="r">Strike %</th><th class="r">Exec %</th><th class="r">Y / R</th></tr></thead><tbody id="tbl"></tbody></table>
+    <table><thead><tr><th>Pitch</th><th class="r">#</th><th class="r">Strike %</th><th class="r">Exec %</th><th class="r">Y / R</th><th class="r">Velo</th></tr></thead><tbody id="tbl"></tbody></table>
     <p class="fine">Strike = landed in one of the 9 boxes. Yellow = just off the zone. Red = way off. Both are split into up, down, in and out. Exec = landed in the exact box you targeted.</p>
     <h2>Grid shows</h2>
     <div class="chips" id="view"></div>
@@ -213,6 +220,7 @@ pre{white-space:pre-wrap;background:var(--zone);padding:12px;border-radius:10px;
     <button class="btn" id="bothBuild">Build script</button>
     <button class="btn" id="bothEnd">End scripts</button>
     <button class="btn" id="bothRep">Print report</button>
+    <button class="btn" id="bothVelo"></button>
   </div>
   <div class="lanes" id="lanes"></div>
 </div>
@@ -333,12 +341,15 @@ const cloud={ready:false,user:null,status:'off',err:'',dirty:new Set(),unsub:[],
 function load(){try{const v=JSON.parse(localStorage.getItem(KEY));if(v&&Array.isArray(v.pitches)&&Array.isArray(v.types)){if(!Array.isArray(v.hist))v.hist=[];v.hist.forEach(h=>{if(!h.id)h.id=uid()});if(!Array.isArray(v.roster)){v.roster=[];const ns=[...new Set([...v.hist.map(h=>(h.pitcher||'').trim()),(v.pitcher||'').trim()].filter(Boolean))];ns.forEach(n=>{const id=uid();v.roster.push({id,name:n});v.hist.forEach(h=>{if((h.pitcher||'').trim()===n)h.pid=id});if((v.pitcher||'').trim()===n)v.pid=id})}const now=Date.now();v.pitches.forEach(q=>{if(!q.ts)q.ts=now});return v}}catch(e){}return sample()}
 function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 function save(){S.upd=Date.now();saveLocal();queuePush()}
-let S=load(),cur=S.types[0]||'FB',pend=null,view='ALL',last=null,armed=0;
+let S=load();try{if(!localStorage.getItem('bullpen-notarget-v1')){S.track=false;localStorage.setItem('bullpen-notarget-v1','1');localStorage.setItem(KEY,JSON.stringify(S))}}catch(e){}
+let cur=S.types[0]||'FB',pend=null,view='ALL',last=null,armed=0;
 
+const vel=x=>x.va==null?'–':(Math.round(x.va*10)/10)+' / '+x.vt;
 function stats(list){
   const n=list.length,s=list.filter(p=>inZ(p.loc)).length,tg=list.filter(p=>p.target!=null),e=tg.filter(p=>isT(p.target,p.loc)).length;
   const y=list.filter(p=>ringOf(p.loc)===1).length,sd={};SIDE.forEach(k=>sd[k]=list.filter(p=>sideOf(p.loc)===k).length);
-  return{n,s,b:n-s,y,rd:n-s-y,sd,sp:n?Math.round(s/n*100):null,tn:tg.length,e,ep:tg.length?Math.round(e/tg.length*100):null};
+  const vs=list.map(p=>+p.v).filter(v=>v>0),va=vs.length?vs.reduce((a,b)=>a+b,0)/vs.length:null,vt=vs.length?Math.max(...vs):null;
+  return{n,s,b:n-s,y,rd:n-s-y,sd,va,vt,vn:vs.length,sp:n?Math.round(s/n*100):null,tn:tg.length,e,ep:tg.length?Math.round(e/tg.length*100):null};
 }
 const pct=v=>v==null?'–':v+'%';
 
@@ -369,17 +380,19 @@ function render(){
   $('bd').innerHTML=show.filter(p=>p.loc<0&&p.pos).map(p=>`<span class="bdm ${p===lp&&last!=null&&last<0?'new':''}" style="left:${mx(p.pos[0])*100}%;top:${p.pos[1]*100}%">${SH(p.t)}</span>`).join('');
   drawTz();
   $('bat').textContent='Batter: '+(S.bat==='L'?'LHH':'RHH');
-  $('track').textContent='Targets: '+(S.track?'On':'Off');
+  $('veloB').textContent='Velo: '+(S.velo?'On':'Off');$('veloRow').hidden=!S.velo;
+  {const lp=S.pitches[S.pitches.length-1];$('velo').disabled=!lp;if(document.activeElement!==$('velo'))$('velo').value=lp&&lp.v?lp.v:'';$('veloMsg').textContent=lp?`${T[lp.t]?T[lp.t].n:lp.t} · pitch ${S.pitches.length}. Leave blank if you didn't get a reading.`:'Log a pitch first.'}
+  $('track').textContent='Free-pen targets: '+(S.track?'On':'Off');
   $('recent').innerHTML=S.pitches.slice(-12).reverse().map(p=>{
     const mk=p.target==null?'':isT(p.target,p.loc)?' ✓':' ✗';
-    return`<span class="pill" style="--c:${T[p.t]?T[p.t].c:'#888'}">${SH(p.t)}${p.t}<em>${inZ(p.loc)?'S':nm1(p.loc)}${mk}</em></span>`}).join('')||'<span class="empty">No pitches yet.</span>';
+    return`<span class="pill" style="--c:${T[p.t]?T[p.t].c:'#888'}">${SH(p.t)}${p.t}<em>${inZ(p.loc)?'S':nm1(p.loc)}${mk}</em>${p.v?`<span class="vv">${esc(p.v)}</span>`:''}</span>`}).join('')||'<span class="empty">No pitches yet.</span>';
   const a=stats(S.pitches);
   $('big').innerHTML=`<div><span>Pitches</span><div class="num">${a.n}</div><small>${a.s} S · ${a.y} Y · ${a.rd} R</small></div><div><span>Strike %</span><div class="num">${pct(a.sp)}</div><small>in the zone</small></div><div><span>Exec %</span><div class="num">${pct(a.ep)}</div><small>${a.e} of ${a.tn} on target</small></div>`;
   $('miss').innerHTML=a.n-a.s?'<span>Misses:</span>'+SIDE.map(k=>`<span>${SW[k][0].toUpperCase()+SW[k].slice(1)} <b>${a.sd[k]}</b></span>`).join(''):'';
   const used=[...new Set([...S.types,...S.pitches.map(p=>p.t)])].filter(k=>T[k]);
   const rows=used.map(k=>{const x=stats(S.pitches.filter(p=>p.t===k));if(!x.n)return'';
-    return`<tr style="--c:${T[k].c}"><td><div class="tn">${SH(k)}${T[k].n}</div></td><td class="r">${x.n}</td><td class="r">${pct(x.sp)}<div class="bar"><b style="width:${x.sp||0}%"></b></div></td><td class="r">${pct(x.ep)}<div class="bar"><b style="width:${x.ep||0}%"></b></div></td><td class="r">${x.y} / ${x.rd}</td></tr>`}).join('');
-  $('tbl').innerHTML=rows||'<tr><td colspan="5" class="empty">Throw a pitch to see splits.</td></tr>';
+    return`<tr style="--c:${T[k].c}"><td><div class="tn">${SH(k)}${T[k].n}</div></td><td class="r">${x.n}</td><td class="r">${pct(x.sp)}<div class="bar"><b style="width:${x.sp||0}%"></b></div></td><td class="r">${pct(x.ep)}<div class="bar"><b style="width:${x.ep||0}%"></b></div></td><td class="r">${x.y} / ${x.rd}</td><td class="r">${x.va==null?'–':`${Math.round(x.va*10)/10}<div style="font-size:12px;color:var(--mute)">top ${x.vt}</div>`}</td></tr>`}).join('');
+  $('tbl').innerHTML=rows||'<tr><td colspan="6" class="empty">Throw a pitch to see splits.</td></tr>';
   $('view').innerHTML=[`<button class="chip ${view==='ALL'?'on':''}" data-v="ALL">All</button>`,...used.map(k=>`<button class="chip ${view===k?'on':''}" data-v="${k}" style="--c:${T[k].c}">${SH(k)}${k}</button>`)].join('');
   if(typeof saved!=='undefined')$('presets').innerHTML=saved.map((x,k)=>`<button class="chip ${S.run&&S.run.name===x.name?'on':''}" data-pre="${k}">${esc(x.name)} <small>${x.items.length}</small></button>`).join('')||'<span class="empty">No presets yet.</span>';
   renderSplit();
@@ -390,9 +403,11 @@ $('types').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(
 $('view').addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(!b)return;view=b.dataset.v;render()});
 function log(i,pos){
   if(S.sample)clearSample();
-  const p={t:cur,target:S.track?pend:null,loc:i,ts:Date.now()};if(pos)p.pos=pos;
+  const live=S.run&&S.run.i<S.run.items.length;
+  const p={t:cur,target:live||S.track?pend:null,loc:i,ts:Date.now()};if(pos)p.pos=pos;
   S.pitches.push(p);
   pend=null;last=i;if(S.run&&S.run.i<S.run.items.length)S.run.i++;save();render();
+  if(S.velo){$('velo').value='';$('velo').focus()}
 }
 $('tz').addEventListener('click',e=>{
   const b=e.target.closest('[data-i]');
@@ -407,6 +422,11 @@ $('undo').addEventListener('click',()=>{if(S.run){if(S.run.i>0&&S.pitches.length
 $('pvB').addEventListener('click',()=>{S.pv=S.pv==='P'?'C':'P';save();render();if($('ssheet').classList.contains('open'))rScript()});
 $('bat').addEventListener('click',()=>{S.bat=S.bat==='L'?'R':'L';save();render();if($('ssheet').classList.contains('open'))rScript()});
 new ResizeObserver(drawTz).observe($('tz'));
+const parseV=v=>{const n=parseFloat(String(v).replace(',','.'));return n>20&&n<120?Math.round(n*10)/10:null};
+function setVelo(p,val){if(!p)return;const n=parseV(val);if(n==null){if(String(val).trim()==='')delete p.v;else return false}else p.v=n;save();return true}
+$('veloB').addEventListener('click',()=>{S.velo=!S.velo;save();render()});
+$('velo').addEventListener('change',e=>{const ok=setVelo(S.pitches[S.pitches.length-1],e.target.value);if(ok===false)$('veloMsg').textContent='Enter a speed like 84 or 84.5.';else render()});
+$('velo').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();e.target.blur()}});
 $('track').addEventListener('click',()=>{S.track=!S.track;pend=null;save();render()});
 function clearSample(){S.pitches=[];S.hist=[];S.sample=false;S.roster=S.roster.filter(r=>!r.sample);if(!S.roster.some(r=>r.id===S.pid))S.pid=''}
 function newSess(l){l=l||S;const id=uid();cloud.dirty.add(id);return{id,upd:Date.now(),pitcher:pname(l.pid),pid:l.pid||'',pitches:l.pitches,script:l.run?l.run.name:null}}
@@ -442,7 +462,7 @@ $('newS').addEventListener('click',()=>{
   armed=0;if(S.sample)clearSample();const hist=S.hist||[];if(S.pitches.length)hist.push(newSess());
   (S.lanes||[]).forEach(l=>{if(l.pitches.length)hist.push(newSess(l));l.pitches=[];l.pend=null;l.last=null;if(l.run)l.run.i=0});
   if(S.run&&S.run.items.length){keepScript(S.run.name,S.run.items);draft=S.run.items.map(y=>({...y}));$('sName').value=S.run.name||''}
-  S={upd:S.upd,pitcher:pname(S.pid),pid:S.pid,roster:S.roster,types:S.types,pitches:[],track:S.track,sample:false,run:null,bat:S.bat,pv:S.pv,split:S.split,lanes:S.lanes,hist};pend=null;last=null;view='ALL';save();render();
+  S={upd:S.upd,pitcher:pname(S.pid),pid:S.pid,roster:S.roster,types:S.types,pitches:[],track:S.track,sample:false,run:null,bat:S.bat,pv:S.pv,velo:S.velo,split:S.split,lanes:S.lanes,hist};pend=null;last=null;view='ALL';save();render();
 });
 $('edit').addEventListener('click',()=>{
   $('opts').innerHTML=Object.keys(T).map(k=>`<label class="opt"><input type="checkbox" value="${k}" ${S.types.includes(k)?'checked':''}>${SH(k)}${T[k].n} (${k}) <small style="color:var(--mute)">${SHN[SHP[k]]}</small></label>`).join('');
@@ -456,7 +476,7 @@ $('sheet').addEventListener('click',e=>{if(e.target.id==='sheet')$('done').click
 $('copy').addEventListener('click',async()=>{
   const a=stats(S.pitches),d=new Date().toLocaleDateString();
   let t=`Bullpen Tracker — ${S.pitcher||'Pitcher'} — ${d}\nPitches ${a.n} | Strikes ${a.s} (${pct(a.sp)}) | Yellow ${a.y} | Red ${a.rd} | Misses up ${a.sd.up}, down ${a.sd.down}, in ${a.sd.in}, out ${a.sd.out} | Exec ${a.e}/${a.tn} (${pct(a.ep)})\n`;
-  [...new Set(S.pitches.map(p=>p.t))].forEach(k=>{const x=stats(S.pitches.filter(p=>p.t===k));t+=`${T[k].n}: ${x.n} pitches, ${pct(x.sp)} strikes, ${pct(x.ep)} exec, ${x.y} yellow, ${x.rd} red\n`});
+  [...new Set(S.pitches.map(p=>p.t))].forEach(k=>{const x=stats(S.pitches.filter(p=>p.t===k));t+=`${T[k].n}: ${x.n} pitches, ${pct(x.sp)} strikes, ${pct(x.ep)} exec, ${x.y} yellow, ${x.rd} red${x.va!=null?`, velo ${Math.round(x.va*10)/10} avg / ${x.vt} top`:''}\n`});
   const pre=$('sum');pre.textContent=t;
   try{await navigator.clipboard.writeText(t);$('copy').textContent='Copied';setTimeout(()=>$('copy').textContent='Copy summary',1500);pre.hidden=true}
   catch(err){pre.hidden=false}
@@ -522,8 +542,8 @@ function startRun(name,items){
   if(S.sample)clearSample();
   items.forEach(x=>{if(!S.types.includes(x.t))S.types.push(x.t)});
   const nm=keepScript(name,items);
-  if(S.split){S.lanes.forEach(l=>{l.run={name:nm,items:items.map(y=>({...y})),i:0};l.pend=null});S.track=true;draft=items.map(y=>({...y}));$('sName').value=nm;$('ssheet').classList.remove('open');save();render();return}
-  S.run={name:nm,items:items.map(y=>({...y})),i:0};S.track=true;last=null;pend=null;
+  if(S.split){S.lanes.forEach(l=>{l.run={name:nm,items:items.map(y=>({...y})),i:0};l.pend=null});draft=items.map(y=>({...y}));$('sName').value=nm;$('ssheet').classList.remove('open');save();render();return}
+  S.run={name:nm,items:items.map(y=>({...y})),i:0};last=null;pend=null;
   draft=items.map(y=>({...y}));$('sName').value=nm;
   $('ssheet').classList.remove('open');save();render();window.scrollTo({top:0,behavior:'smooth'})}
 $('sStart').addEventListener('click',()=>{if(!draft.length)return;startRun($('sName').value,draft)});
@@ -591,6 +611,65 @@ function chartPDF(doc,x0,y0,W,ps){
   ps.filter(q=>q.loc<0).forEach((q,j)=>{let f=q.pos;if(!f){const c=cen[ringOf(q.loc)||1][sideOf(q.loc)||'up'];f=[c[0]+((j*37)%9-4)*.02,c[1]]}dot(x0+f[0]*W,y0+f[1]*H,0,q.t)});
   return H;
 }
+/* ---------- miss-from-target page ---------- */
+const XY0=.18,XW=.64,YY0=.164,YH=.672;
+const SIDEPT={up:[1.5,-1],down:[1.5,4],in:[-1,1.5],out:[4,1.5]};
+function boxPt(idx){const k=ZONE.indexOf(idx);return[k%3+.5,Math.floor(k/3)+.5]}
+function ringPt(code){const s=sideOf(code),r=ringOf(code),o=r===1?.19:.6;
+  if(!s)return[1.5,r===1?3.19:3.6];return s==='up'?[1.5,-o]:s==='down'?[1.5,3+o]:s==='in'?[-o,1.5]:[3+o,1.5]}
+function landPt(q){if(q.loc>=0)return boxPt(q.loc);if(q.pos)return[(q.pos[0]-XY0)/XW*3,(q.pos[1]-YY0)/YH*3];return ringPt(q.loc)}
+function tgtPt(t){const a=[].concat(t).map(i=>i>=0?boxPt(i):ringPt(i));return[a.reduce((s,p)=>s+p[0],0)/a.length,a.reduce((s,p)=>s+p[1],0)/a.length]}
+function missDir(q){const a=landPt(q),b=tgtPt(q.target),dx=a[0]-b[0],dy=a[1]-b[1],v=dy<-.5?'up':dy>.5?'down':'',h=dx<-.5?'in':dx>.5?'away':'';
+  return{v,h,d:Math.hypot(dx,dy),txt:[v,h].filter(Boolean).join(' & ')||'just off'}}
+function miniPDF(doc,x0,y0,S,tg,qs){
+  const lo=-.9,span=4.8,u=S/span,X=v=>x0+(Math.max(lo,Math.min(lo+span,v))-lo)*u,Y=v=>y0+(Math.max(lo,Math.min(lo+span,v))-lo)*u;
+  doc.setLineWidth(.8);doc.setFillColor('#eab4ad');doc.setDrawColor('#c62f25');doc.rect(X(-.84),Y(-.84),4.68*u,4.68*u,'FD');
+  doc.setFillColor('#fbe7ad');doc.setDrawColor('#d9a40f');doc.rect(X(-.375),Y(-.375),3.75*u,3.75*u,'FD');
+  doc.setFillColor('#f4f1ec');doc.setDrawColor('#1b1c1e');doc.setLineWidth(1.4);doc.rect(X(0),Y(0),3*u,3*u,'FD');
+  doc.setLineWidth(.5);for(let k=1;k<3;k++){doc.line(X(k),Y(0),X(k),Y(3));doc.line(X(0),Y(k),X(3),Y(k))}
+  // shade target
+  doc.setFillColor('#9fd0f0');doc.setDrawColor('#0072B2');doc.setLineWidth(1.4);
+  [].concat(tg).forEach(i=>{if(i>=0){const k=ZONE.indexOf(i);doc.rect(X(k%3),Y(Math.floor(k/3)),u,u,'FD')}else{const s=sideOf(i),r=ringOf(i),a=r===1?0:-.375,b=r===1?-.375:-.84,c=r===1?3:3.375,d=r===1?3.375:3.84;
+    if(s==='up')doc.rect(X(-.375),Y(b),3.75*u,(a-b)*u,'FD');else if(s==='down')doc.rect(X(-.375),Y(c),3.75*u,(d-c)*u,'FD');else if(s==='in')doc.rect(X(b),Y(-.375),(a-b)*u,3.75*u,'FD');else if(s==='out')doc.rect(X(c),Y(-.375),(d-c)*u,3.75*u,'FD')}});
+  doc.setFontSize(6);doc.setTextColor('#8a877f');for(let k=0;k<9;k++)doc.text(String(k+1),X(k%3)+1.5,Y(Math.floor(k/3))+6);
+  const t=tgtPt(tg),cnt={};
+  qs.forEach(q=>{let p=landPt(q);const key=q.loc>=0?q.loc:null;if(key!=null){const n=cnt[key]=(cnt[key]||0)+1,ang=n*2.4,rad=Math.min(.38,.11*Math.sqrt(n));p=[p[0]+Math.cos(ang)*rad,p[1]+Math.sin(ang)*rad]}
+    if(!isT(q.target,q.loc)){doc.setDrawColor('#55534e');doc.setLineWidth(.6);doc.line(X(t[0]),Y(t[1]),X(p[0]),Y(p[1]))}
+    shapePDF(doc,X(p[0]),Y(p[1]),3.1,q.t)});
+  doc.setFillColor('#1b1c1e');doc.circle(X(t[0]),Y(t[1]),1.3,'F');
+}
+function missPage(doc,name,ps){
+  const tq=ps.filter(q=>q.target!=null);if(!tq.length)return;
+  doc.addPage();const M=40,PW=612;
+  doc.setFillColor('#b8532a');doc.rect(0,0,PW,56,'F');doc.setTextColor('#ffffff');doc.setFont('helvetica','bold');doc.setFontSize(18);doc.text('Misses from target',M,28);
+  doc.setFont('helvetica','normal');doc.setFontSize(11);doc.text(name,M,45);
+  const miss=tq.filter(q=>!isT(q.target,q.loc)),dirs=miss.map(missDir),tally={};dirs.forEach(d=>tally[d.txt]=(tally[d.txt]||0)+1);
+  const top=Object.entries(tally).sort((a,b)=>b[1]-a[1])[0];
+  doc.setFontSize(10);doc.text(`${miss.length} of ${tq.length} targeted pitches missed`+(top?` · most common miss: ${top[0]} (${top[1]})`:''),PW-M,36,{align:'right'});
+  // table by pitch
+  let y=80;doc.setTextColor('#1b1c1e');doc.setFont('helvetica','bold');doc.setFontSize(12);doc.text('Where the misses went',M,y);y+=14;
+  const cols=[['Pitch',0],['Missed',110],['Up',170],['Down',210],['In',255],['Away',290],['Avg miss',340]];
+  doc.setFontSize(8.5);doc.setTextColor('#67655f');cols.forEach(c=>doc.text(c[0],M+c[1],y));doc.setFont('helvetica','normal');doc.setDrawColor('#d9d3c8');doc.setLineWidth(.6);doc.line(M,y+5,PW-M,y+5);y+=19;
+  const types=[...new Set(tq.map(q=>q.t))].filter(k=>T[k]);
+  const row=(label,qs,k)=>{const m=qs.filter(q=>!isT(q.target,q.loc)),d=m.map(missDir),c=f=>d.filter(f).length,avg=d.length?(d.reduce((s,x)=>s+x.d,0)/d.length).toFixed(1)+' boxes':'–';
+    if(k)shapePDF(doc,M+4,y-3,4.5,k);doc.setTextColor('#1b1c1e');doc.setFontSize(10);
+    [label,`${m.length} of ${qs.length}`,c(x=>x.v==='up'),c(x=>x.v==='down'),c(x=>x.h==='in'),c(x=>x.h==='away'),avg].forEach((v,j)=>{doc.text(String(v),M+cols[j][1]+(j||!k?0:12),y)});
+    doc.line(M,y+7,PW-M,y+7);y+=21};
+  types.forEach(k=>row(T[k].n,tq.filter(q=>q.t===k),k));doc.setFont('helvetica','bold');row('All pitches',tq,null);doc.setFont('helvetica','normal');
+  doc.setFontSize(8);doc.setTextColor('#67655f');doc.text('In/away are relative to the hitter (box 1 = up & in, 9 = down & away). Avg miss = distance from the target center, in box widths.',M,y+2);
+  // mini charts per target
+  y+=20;doc.setFont('helvetica','bold');doc.setFontSize(12);doc.setTextColor('#1b1c1e');doc.text('Aimed here → landed here',M,y);doc.setFont('helvetica','normal');
+  doc.setFontSize(8);doc.setTextColor('#67655f');doc.text('Blue = target. Lines run from the target to each miss. Shapes on the target are hits.',M+160,y);y+=10;
+  const groups={};tq.forEach(q=>{const key=JSON.stringify([].concat(q.target).slice().sort((a,b)=>a-b));(groups[key]=groups[key]||[]).push(q)});
+  const order=Object.entries(groups).sort((a,b)=>{const fa=JSON.parse(a[0])[0],fb=JSON.parse(b[0])[0];return (fa<0?100-fa:fa)-(fb<0?100-fb:fb)});
+  const per=4,gap=14,cw=(PW-2*M-gap*(per-1))/per,S=cw-6,ch=S+34;
+  order.forEach(([key,qs],n)=>{const col=n%per;if(col===0&&n>0)y+=ch;if(y+ch>770){doc.addPage();y=50}
+    const x=M+col*(cw+gap),tg=JSON.parse(key),tgv=tg.length===1?tg[0]:tg,hits=qs.filter(q=>isT(q.target,q.loc)).length;
+    doc.setFont('helvetica','bold');doc.setFontSize(9.5);doc.setTextColor('#1b1c1e');doc.text('Aimed: '+lab(tgv),x,y+12);
+    doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor('#67655f');doc.text(`${hits} of ${qs.length} hit (${Math.round(hits/qs.length*100)}%)`,x,y+22);
+    miniPDF(doc,x,y+27,S,tgv,qs)});
+}
+
 function pagePDF(doc,name,ps,days){
   const M=40,PW=612,a=stats(ps);
   doc.setFillColor('#b8532a');doc.rect(0,0,PW,66,'F');
@@ -601,20 +680,20 @@ function pagePDF(doc,name,ps,days){
   const tiles=[['Pitches',a.n],['Strike %',pct(a.sp)],['Exec %',pct(a.ep)],['Yellow',a.y],['Red',a.rd]],tw=(PW-2*M-32)/5;
   tiles.forEach((t,k)=>{const x=M+k*(tw+8);doc.setFillColor('#f1ece4');doc.roundedRect(x,82,tw,54,6,6,'F');doc.setTextColor('#67655f');doc.setFontSize(9);doc.text(t[0],x+10,98);doc.setTextColor('#1b1c1e');doc.setFont('helvetica','bold');doc.setFontSize(22);doc.text(String(t[1]),x+10,126);doc.setFont('helvetica','normal')});
   doc.setFontSize(10);doc.setTextColor('#1b1c1e');
-  doc.text(`Misses:  Up ${a.sd.up}   ·   Down ${a.sd.down}   ·   Inside ${a.sd.in}   ·   Outside ${a.sd.out}`,M,156);
+  doc.text(`Balls by side:  Up ${a.sd.up}   ·   Down ${a.sd.down}   ·   Inside ${a.sd.in}   ·   Outside ${a.sd.out}`,M,156);
   const ch=chartPDF(doc,M,172,220,ps);
   doc.setFontSize(8);doc.setTextColor('#67655f');doc.text("Catcher's view drawn for a RHH: 1 = up & in, 9 = down & away.",M,172+ch+12);
   const types=[...new Set(ps.map(q=>q.t))].filter(k=>T[k]);
   let lx=M;types.forEach(k=>{shapePDF(doc,lx+4,172+ch+26,4.5,k);doc.setTextColor('#1b1c1e');doc.setFontSize(9);doc.text(T[k].n,lx+12,172+ch+29);lx+=doc.getTextWidth(T[k].n)+26});
   // by pitch table
-  const tx=M+244,cols=[['Pitch',0],['#',96],['Strike %',138],['Exec %',192],['Y',232],['R',258]];let y=184;
+  const tx=M+244,cols=[['Pitch',0],['#',90],['Strike %',116],['Exec %',162],['Y',202],['R',220],['Velo avg/top',240]];let y=184;
   doc.setFont('helvetica','bold');doc.setFontSize(12);doc.setTextColor('#1b1c1e');doc.text('By pitch',tx,y-4);y+=12;
   doc.setFontSize(8.5);doc.setTextColor('#67655f');cols.forEach(c=>doc.text(c[0],tx+c[1],y));doc.setFont('helvetica','normal');
   doc.setDrawColor('#d9d3c8');doc.setLineWidth(.6);doc.line(tx,y+5,PW-M,y+5);y+=20;
   types.forEach(k=>{const x=stats(ps.filter(q=>q.t===k));shapePDF(doc,tx+4,y-3,4.5,k);doc.setTextColor('#1b1c1e');doc.setFontSize(10.5);
-    [T[k].n,x.n,pct(x.sp),pct(x.ep),x.y,x.rd].forEach((v,j)=>doc.text(String(v),tx+cols[j][1]+(j?0:12),y));doc.line(tx,y+7,PW-M,y+7);y+=22});
+    [T[k].n,x.n,pct(x.sp),pct(x.ep),x.y,x.rd,vel(x)].forEach((v,j)=>doc.text(String(v),tx+cols[j][1]+(j?0:12),y));doc.line(tx,y+7,PW-M,y+7);y+=22});
   // targets hit by pitch (exec detail)
-  y+=10;doc.setFont('helvetica','bold');doc.setFontSize(12);doc.text('Strike % by box',tx,y);doc.setFont('helvetica','normal');y+=10;
+  y+=10;doc.setFont('helvetica','bold');doc.setFontSize(12);doc.text('Pitches by box',tx,y);doc.setFont('helvetica','normal');y+=10;
   const bw=28;ZONE.forEach((idx,k)=>{const bx=tx+(k%3)*bw,by=y+Math.floor(k/3)*bw,n=ps.filter(q=>q.loc===idx).length;doc.setDrawColor('#1b1c1e');doc.setLineWidth(.75);doc.rect(bx,by,bw,bw);doc.setFontSize(10);doc.setTextColor('#1b1c1e');doc.text(String(n),bx+bw/2,by+bw/2+4,{align:'center'})});
   doc.setFontSize(8);doc.setTextColor('#67655f');doc.text('Pitches landed in each box',tx+3*bw+10,y+12);
   // by day
@@ -631,7 +710,7 @@ $('rGo').addEventListener('click',async()=>{
   const msg=$('rMsg');msg.textContent='Building report…';$('rGo').disabled=true;
   try{
     const lib=await loadPDF(),doc=new lib.jsPDF({unit:'pt',format:'letter'});
-    const names=[...new Set(list.map(who))];names.forEach((n,k)=>{if(k)doc.addPage();pagePDF(doc,n,list.filter(q=>who(q)===n),[...rSel])});
+    const names=[...new Set(list.map(who))];names.forEach((n,k)=>{if(k)doc.addPage();const ps=list.filter(q=>who(q)===n);pagePDF(doc,n,ps,[...rSel]);missPage(doc,n,ps)});
     const dk=[...rSel].sort(),nm=(rWho==='ALL'?'All pitchers':rWho).replace(/[^\p{L}\p{N} ._-]/gu,'').trim()||'Pitcher';
     const fn=`Bullpen Tracker report ${nm} ${dk[0]}${dk.length>1?' to '+dk[dk.length-1]:''}.pdf`;
     const data=doc.output('arraybuffer');
@@ -649,7 +728,7 @@ function queuePush(){if(!cloud.user)return;clearTimeout(cloud.t);cloud.t=setTime
 async function push(){
   if(!cloud.user||S.sample)return;const F=cloud.F;cloud.status='busy';cloudUI();
   try{
-    const jobs=[F.setDoc(stRef(),clean({roster:S.roster,types:S.types,bat:S.bat||'R',pv:S.pv||'C',track:S.track,pid:S.pid||'',cur:S.pitches,run:S.run||null,split:!!S.split,lanes:S.lanes||null,scripts:saved,upd:S.upd||Date.now()}))];
+    const jobs=[F.setDoc(stRef(),clean({roster:S.roster,types:S.types,bat:S.bat||'R',pv:S.pv||'C',velo:!!S.velo,track:S.track,pid:S.pid||'',cur:S.pitches,run:S.run||null,split:!!S.split,lanes:S.lanes||null,scripts:saved,upd:S.upd||Date.now()}))];
     [...cloud.dirty].forEach(id=>{const h=S.hist.find(x=>x.id===id);cloud.dirty.delete(id);if(h)jobs.push(F.setDoc(F.doc(sessCol(),id),clean(h)))});
     if(!navigator.onLine){cloud.status='offline';cloudUI()}
     await Promise.all(jobs);cloud.status='ok';cloud.err='';
@@ -659,7 +738,7 @@ async function push(){
 function adoptState(r){
   const rc=r.cur||[],mine=S.pitches.filter(p=>!rc.some(q=>q.ts===p.ts));
   if(mine.length&&!S.sample)S.hist.push(newSess());
-  S.roster=r.roster||[];S.types=r.types&&r.types.length?r.types:S.types;S.bat=r.bat||'R';S.pv=r.pv||S.pv||'C';S.track=r.track!==false;S.pid=r.pid||'';S.pitches=rc;S.run=r.run||null;S.upd=r.upd||0;
+  S.roster=r.roster||[];S.types=r.types&&r.types.length?r.types:S.types;S.bat=r.bat||'R';S.pv=r.pv||S.pv||'C';S.velo=!!r.velo;S.track=r.track!==false;S.pid=r.pid||'';S.pitches=rc;S.run=r.run||null;S.upd=r.upd||0;
   if(Array.isArray(r.scripts)){saved=r.scripts;try{localStorage.setItem(SKEY,JSON.stringify(saved))}catch(e){}}
   S.split=!!r.split;S.lanes=r.lanes||null;if(S.split&&(!S.lanes||S.lanes.length<2))S.split=false;
   S.pitcher=pname(S.pid);pend=null;last=null;
@@ -728,6 +807,7 @@ function laneOn(l,c){return l.pend!=null&&[].concat(l.pend).some(t=>t===c||(t===
 function renderSplit(){
   document.body.classList.toggle('split',!!S.split);
   $('splitB').hidden=!(WIDE.matches||S.split);$('splitB').textContent=S.split?'Single view':'Split view';
+  $('bothVelo').textContent='Velo: '+(S.velo?'On':'Off');
   if(!S.split||!S.lanes)return;
   $('bothSel').innerHTML='<option value="">Pick a script…</option>'+saved.map((x,i)=>`<option value="${i}">${esc(x.name)} (${x.items.length})</option>`).join('');
   $('lanes').innerHTML=S.lanes.map((l,k)=>withBat(l.bat||'R',()=>{
@@ -742,14 +822,14 @@ function renderSplit(){
     const cells=ZORD().map(i=>{const ps=l.pitches.filter(p=>p.loc===i);return`<button class="cell ${l.pend!=null&&isT(l.pend,i)?'tgt':''} ${l.last===i?'hit':''}" data-i="${i}" aria-label="Box ${zn(i)}"><span class="zn">${zn(i)}</span><span class="dots">${ps.length>9?`<b class="cnt">${ps.length}</b>`:ps.map(p=>SH(p.t)).join('')}</span></button>`}).join('');
     const lp=l.pitches[l.pitches.length-1];
     const balls=l.pitches.filter(p=>p.loc<0&&p.pos).map(p=>`<span class="bdm ${p===lp&&l.last!=null&&l.last<0?'new':''}" style="left:${mx(p.pos[0])*100}%;top:${p.pos[1]*100}%">${SH(p.t)}</span>`).join('');
-    const pills=l.pitches.slice(-8).reverse().map(p=>`<span class="pill" style="--c:${T[p.t]?T[p.t].c:'#888'}">${SH(p.t)}${p.t}<em>${inZ(p.loc)?'S':nm1(p.loc)}${p.target==null?'':isT(p.target,p.loc)?' ✓':' ✗'}</em></span>`).join('');
+    const pills=l.pitches.slice(-8).reverse().map(p=>`<span class="pill" style="--c:${T[p.t]?T[p.t].c:'#888'}">${SH(p.t)}${p.t}<em>${inZ(p.loc)?'S':nm1(p.loc)}${p.target==null?'':isT(p.target,p.loc)?' ✓':' ✗'}</em>${p.v?`<span class="vv">${esc(p.v)}</span>`:''}</span>`).join('');
     return`<section class="card lane" data-l="${k}" style="--c:${c}">
       <div class="lhead"><select class="lsel lp" aria-label="Pitcher on this side">${popts}</select><button class="btn lbat">Batter: ${l.bat==='L'?'LHH':'RHH'}</button></div>
       ${runH}
       <div class="chips">${S.types.map(t=>`<button class="chip ${t===l.cur?'on':''}" data-lt="${t}" style="--c:${T[t].c}" ${live?'disabled':''}>${SH(t)}${t}</button>`).join('')}</div>
       <div class="step">${step}</div>
       <div class="gwrap"><div class="tz"><span class="lab">RED ZONE</span><div class="yz"><span class="lab">YELLOW ZONE</span><div class="grid">${cells}</div></div><svg class="seg" aria-hidden="true"></svg><div class="bd">${balls}</div></div></div>
-      <div class="lstat"><span><b>${a.n}</b> pitches</span><span>Strike <b>${pct(a.sp)}</b></span><span>Exec <b>${pct(a.ep)}</b></span><span>Y <b>${a.y}</b> · R <b>${a.rd}</b></span><button class="btn lundo">Undo</button></div>
+      <div class="lstat"><span><b>${a.n}</b> pitches</span><span>Strike <b>${pct(a.sp)}</b></span><span>Exec <b>${pct(a.ep)}</b></span><span>Y <b>${a.y}</b> · R <b>${a.rd}</b></span>${a.va!=null?`<span>Velo <b>${Math.round(a.va*10)/10}</b> · top <b>${a.vt}</b></span>`:''}${S.velo?`<input class="lvel" type="text" inputmode="decimal" enterkeyhint="done" placeholder="mph" aria-label="Velo for last pitch" value="${lp&&lp.v?lp.v:''}" ${lp?'':'disabled'}>`:''}<button class="btn lundo">Undo</button></div>
       <div class="recent">${pills}</div>
     </section>`})).join('');
   drawLanes();
@@ -758,9 +838,10 @@ function drawLanes(){if(!S.split||!S.lanes)return;$('lanes').querySelectorAll('.
   withBat(l.bat||'R',()=>drawSeg(el.querySelector('.seg'),geo(tz,tz.querySelector('.yz'),tz.querySelector('.grid')),c=>laneOn(l,c)))})}
 new ResizeObserver(drawLanes).observe($('lanes'));
 WIDE.addEventListener('change',()=>renderSplit());
-function laneLog(l,i,pos){if(S.sample)clearSample();const p={t:l.cur,target:S.track?l.pend:null,loc:i,ts:Date.now()};if(pos)p.pos=pos;l.pitches.push(p);l.pend=null;l.last=i;if(l.run&&l.run.i<l.run.items.length)l.run.i++;save();render()}
+function laneLog(l,i,pos){if(S.sample)clearSample();const p={t:l.cur,target:(l.run&&l.run.i<l.run.items.length)||S.track?l.pend:null,loc:i,ts:Date.now()};if(pos)p.pos=pos;l.pitches.push(p);l.pend=null;l.last=i;if(l.run&&l.run.i<l.run.items.length)l.run.i++;save();render();
+  if(S.velo){const k=S.lanes.indexOf(l),inp=$('lanes').querySelector(`.lane[data-l="${k}"] .lvel`);if(inp){inp.value='';inp.focus()}}}
 function lanePick(l,id){if(id===l.pid)return;if(S.sample)clearSample();if(l.pitches.length)S.hist.push(newSess(l));l.pitches=[];l.pid=id;l.pend=null;l.last=null;if(l.run)l.run.i=0;save();render()}
-function laneRun(l,x){x.items.forEach(y=>{if(!S.types.includes(y.t))S.types.push(y.t)});l.run={name:x.name,items:x.items.map(y=>({...y})),i:0};l.pend=null;S.track=true}
+function laneRun(l,x){x.items.forEach(y=>{if(!S.types.includes(y.t))S.types.push(y.t)});l.run={name:x.name,items:x.items.map(y=>({...y})),i:0};l.pend=null}
 $('lanes').addEventListener('click',e=>{
   const el=e.target.closest('.lane');if(!el)return;const l=S.lanes[+el.dataset.l];if(!l)return;
   const t=e.target.closest('[data-lt]');if(t){l.cur=t.dataset.lt;renderSplit();return}
@@ -776,12 +857,15 @@ $('lanes').addEventListener('click',e=>{
   pos[0]=withBat(l.bat||'R',()=>mx(pos[0]));laneLog(l,ring,pos);
 });
 $('lanes').addEventListener('change',e=>{const el=e.target.closest('.lane');if(!el)return;const l=S.lanes[+el.dataset.l];
+  if(e.target.classList.contains('lvel')){if(setVelo(l.pitches[l.pitches.length-1],e.target.value)!==false)render();return}
   if(e.target.classList.contains('lp')){lanePick(l,e.target.value);return}
   if(e.target.classList.contains('lscr')){const x=saved[+e.target.value];if(x){if(S.sample)clearSample();laneRun(l,x);save();render()}}});
 $('bothGo').addEventListener('click',()=>{if($('bothSel').value==='')return;const x=saved[+$('bothSel').value];if(!x)return;if(S.sample)clearSample();S.lanes.forEach(l=>laneRun(l,x));save();render()});
 $('bothEnd').addEventListener('click',()=>{S.lanes.forEach(l=>{l.run=null;l.pend=null});save();render()});
 $('bothBuild').addEventListener('click',()=>$('scr').click());
+$('lanes').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.classList.contains('lvel')){e.preventDefault();e.target.blur()}});
 $('bothRep').addEventListener('click',()=>$('rep').click());
+$('bothVelo').addEventListener('click',()=>{S.velo=!S.velo;save();render()});
 $('splitB').addEventListener('click',()=>{
   if(!S.split){if(S.sample)clearSample();
     const other=(S.roster.find(r=>r.id!==S.pid)||{}).id||'';
